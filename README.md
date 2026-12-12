@@ -18,14 +18,15 @@ The launcher enables installed model workers. Use `-Lightweight` to start with t
 2. Choose Detect lines and align transcript. Review the proposals, correct uncertain boxes or spans, and confirm the lines to save. You can also select individual words manually. Include punctuation when it appears in the selected crop. Confirm enrollment.
 3. Enter the new passage. Review any proposed rewrite before rendering. The sample-based renderer reuses enrolled words and displays other words in print. For unseen words in handwritten characters, use the letter-based renderer.
 4. For more complete letter coverage, download the calibration sheet. Write one character inside its labeled box, below the label, leaving the heading, margins and grid intact. Use dark ink on a white background. Upload an upright, aligned scan or a digitally filled copy with the original proportions. Empty cells are permitted. The renderer identifies any missing characters needed for a passage.
-5. Export a PNG or a multi-page PDF. The local glyph renderer preserves individual letter shapes. Select DiffBrush for neural line generation. It loads once per passage and supports up to 96 wrapped lines. Check the exported page against your approved wording. The CPU trial reproduced a full sentence, and a separate trial repeated fragments on two short prompts.
+5. Export a PNG or a multi-page PDF. The local glyph renderer preserves individual letter shapes. Personalized neural handwriting defaults to Highest quality. Its sampling budget targets roughly 30 minutes per export. The initial pass may take longer on long passages. Choose Fast preview for the previous 15-step behavior. Both support up to 96 wrapped lines. Check the exported page against your approved wording. The CPU trial reproduced a full sentence, and a separate trial repeated fragments on two short prompts.
 
 ## Model qualification
 
 TinyStyler proposes wording from an essay and DiffBrush aims to synthesize complete handwritten lines from references. Each has a separate runtime qualification report. The CPU renderers run independently of model downloads.
 
 - [TinyStyler setup and machine result](docs/TINYSTYLER.md)
-- [DiffBrush compatibility result](docs/DIFFBRUSH.md)
+- [DiffBrush compatibility and quality settings](docs/DIFFBRUSH.md)
+- [Optional Eruku handwriting worker](docs/ERUKU.md)
 - [Product delivery plan and release criteria](docs/PLAN.md)
 
 ## Studio design and frontend build

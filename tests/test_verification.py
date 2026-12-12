@@ -32,3 +32,77 @@ class VerifiedLines(unittest.TestCase):
             self.assertEqual(calls, [3, 2])
             self.assertEqual((root / "line-2.png").read_bytes(), b"retry.json")
             self.assertEqual((root / "line-5.png").read_bytes(), b"lines.json")
+
+    def test_quality_ranks_content_before_style_and_retains_best_candidate(self):
+        from PIL import Image, ImageDraw
+        from writing_hand.verification import render_quality
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            reference = folder / "ref.png"
+            im = Image.new("L", (200,64), "white")
+            ImageDraw.Draw(im).line((4,45,160,20), fill="black", width=4)
+            im.save(reference)
+            manifest = folder / "lines.json"
+            destination = folder / "line-4.png"
+            items = [{"reference":str(reference),"output":str(destination),"text":"target"}]
+            manifest.write_text(json.dumps(items))
+            calls = []
+            def generate(args, **kwargs):
+                batch = json.loads(Path(args[-1]).read_text())
+                calls.append(int(args[args.index("--steps")+1]))
+                for item in batch:
+                    copy = im.copy()
+                    copy.putpixel((0,0), len(calls))
+                    copy.save(item["output"])
+            readings = [["targ"],["target"],["wrong"]]
+            with patch("writing_hand.verification.run_worker", side_effect=generate), patch(
+                    "writing_hand.verification._recognize", side_effect=readings):
+                self.assertEqual(render_quality(["worker"],manifest,items,["ocr"]), [])
+            self.assertEqual(calls, [50,15,50])
+            with Image.open(destination) as winner:
+                self.assertEqual(winner.getpixel((0,0)), 2)
+
+    def test_other_model_can_win_without_being_overwritten_by_later_passes(self):
+        from PIL import Image, ImageDraw
+        from writing_hand.verification import render_quality
+
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            reference = folder / "reference.png"
+            im = Image.new("L", (160, 64), "white")
+            ImageDraw.Draw(im).line((5, 35, 100, 20), fill="black", width=3)
+            im.save(reference)
+            output = folder / "line-0.png"
+            items = [{"text": "Hello", "reference_text": "My sample", "reference": str(reference),
+                      "output": str(output)}]
+            manifest = folder / "lines.json"
+            manifest.write_text(json.dumps(items))
+
+            def worker(args, **kwargs):
+                for item in json.loads(Path(args[-1]).read_text()):
+                    self.assertEqual(item["reference_text"], "My sample")
+                    candidate = im.copy()
+                    candidate.putpixel((0, 0), 20 if args[0] == "eruku" else 30)
+                    candidate.save(item["output"])
+
+            with patch("writing_hand.verification.run_worker", side_effect=worker), patch(
+                "writing_hand.verification._recognize", side_effect=[["Help"], ["Hello"], ["Help"], ["Hullo"]]
+            ):
+                self.assertEqual(render_quality(["diffbrush"], manifest, items, ["ocr"],
+                                                alternate_command=["eruku"]), [])
+            with Image.open(output) as selected:
+                self.assertEqual(selected.getpixel((0, 0)), 20)
+
+    def test_quality_keeps_a_confirmed_line_without_regenerating_it(self):
+        from io import BytesIO
+        from unittest.mock import patch
+        from PIL import Image
+        from app import neural_pages
+
+        stream = BytesIO()
+        Image.new("L", (128, 32), 85).save(stream, "PNG")
+        line = stream.getvalue()
+        with patch("writing_hand.verification.render_quality", side_effect=AssertionError("unexpected inference")):
+            pages, _ = neural_pages('["worker"]', "Hello there", {"Hello":line}, "png",
+                                    quality=True, reference_lines=[("Hello there", line)])
+        self.assertEqual(pages[0].getpixel((90,90)), (85,85,85))

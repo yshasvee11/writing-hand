@@ -5,6 +5,7 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $originalRewrite = $env:WRITING_HAND_REWRITE_COMMAND
 $originalDiffBrush = $env:WRITING_HAND_DIFFBRUSH_COMMAND
 $originalOcr = $env:WRITING_HAND_OCR_COMMAND
+$originalEruku = $env:WRITING_HAND_ERUKU_COMMAND
 $originalPort = $env:WRITING_HAND_PORT
 Push-Location -LiteralPath $projectRoot
 try {
@@ -25,6 +26,7 @@ try {
         $env:WRITING_HAND_REWRITE_COMMAND = $null
         $env:WRITING_HAND_DIFFBRUSH_COMMAND = $null
         $env:WRITING_HAND_OCR_COMMAND = $null
+        $env:WRITING_HAND_ERUKU_COMMAND = $null
     } else {
         if (-not $env:WRITING_HAND_OCR_COMMAND -and (Test-Path $tinyPython) -and (Test-Path "weights/trocr/pytorch_model.bin")) {
             $env:WRITING_HAND_OCR_COMMAND = ConvertTo-Json -Compress -InputObject @($tinyPython, (Join-Path $projectRoot "scripts/trocr.py"))
@@ -51,6 +53,7 @@ try {
     $env:WRITING_HAND_REWRITE_COMMAND = $originalRewrite
     $env:WRITING_HAND_DIFFBRUSH_COMMAND = $originalDiffBrush
     $env:WRITING_HAND_OCR_COMMAND = $originalOcr
+    $env:WRITING_HAND_ERUKU_COMMAND = $originalEruku
     $env:WRITING_HAND_PORT = $originalPort
     Pop-Location
 }

@@ -154,6 +154,7 @@ def register_enrollment(app, db_path, worker_slot, command_args):
             regions,
             atlas,
             draft=(draft, row["revision"]),
+            reviewed_lines=analysis["lines"],
         )
         return jsonify(profile=profile), 201
 

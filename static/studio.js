@@ -93,12 +93,14 @@ function writerPath() {
 }
 byId('source').oninput = () => { byId('approved').value = byId('source').value; };
 byId('engine').onchange = () => {
+  if (byId('quality-field')) byId('quality-field').hidden = byId('engine').value !== 'diffbrush';
   byId('method').textContent = byId('engine').value === 'glyphs'
     ? 'Composes each word from the letters on your calibrated sheet.'
-    : byId('engine').value === 'diffbrush' ? 'Generates full pages line by line on this computer. Allow about 40 seconds per line and review the transcription.'
+    : byId('engine').value === 'diffbrush' ? (byId('quality')?.value === 'fast' ? 'Uses 15 sampling steps and retries OCR discrepancies when available.' : 'Uses longer sampling and compares candidates when OCR is available. Allow around 30 minutes. Long passages can take longer.')
     : byId('engine').value === 'essay_letters' ? 'Composes words from separable letters in your essay samples. Use calibration if letters are missing.'
     : 'Enrolled words use your actual crops. Other words appear in print. Word spacing and wrapping adjust to the page.';
 };
+if (byId('quality')) byId('quality').onchange = byId('engine').onchange;
 byId('rewrite').onclick = async event => {
   const button = event.currentTarget;
   button.disabled = true;
@@ -158,7 +160,7 @@ byId('export').onclick = async event => {
   try {
     const fmt = byId('format').value;
     const engine = byId('engine').value;
-    const form = new URLSearchParams({text: byId('approved').value, engine, format: fmt});
+    const form = new URLSearchParams({text: byId('approved').value, engine, quality: byId('quality')?.value || 'fast', format: fmt});
     const path = writerPath();
     const response = engine === 'diffbrush' ? await neuralExport(path, form) : await post(path+'/render', form);
     const url = URL.createObjectURL(await response.blob());
@@ -168,7 +170,7 @@ byId('export').onclick = async event => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url),5000);
     const review = response.headers.get('X-Review-Lines');
-    feedback(review === null ? 'Export ready. Distinct words rendered in print: '+response.headers.get('X-Printed-Word-Types')+'.' : review ? 'Export ready. OCR discrepancies require visual review on lines '+review+'.' : 'Export ready. OCR matched the requested lines.');
+    feedback(review === null ? 'Export ready. Distinct words rendered in print: '+response.headers.get('X-Printed-Word-Types')+'.' : review ? 'Export ready. OCR discrepancies require visual review on lines '+review+'.' : 'Export ready. No generated lines were flagged for review.');
   } catch (err) { feedback(err.message); }
   finally { button.disabled = false; button.removeAttribute('aria-busy'); }
 };

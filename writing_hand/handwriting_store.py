@@ -27,13 +27,19 @@ def initialize(path):
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, essay TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS atlases(
                 profile TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE, image BLOB NOT NULL);
+            CREATE TABLE IF NOT EXISTS reference_lines(
+                profile TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+                line_number INTEGER NOT NULL, transcript TEXT NOT NULL, image BLOB NOT NULL,
+                PRIMARY KEY(profile,line_number));
             CREATE TABLE IF NOT EXISTS samples(
                 profile TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
                 token TEXT NOT NULL, image BLOB NOT NULL, PRIMARY KEY(profile,token));
         """)
 
 
-def enroll(path, name, essay, upload, regions, atlas=None, *, draft=None):
+def enroll(
+    path, name, essay, upload, regions, atlas=None, *, draft=None, reviewed_lines=()
+):
     try:
         with Image.open(upload) as source:
             if (
@@ -88,6 +94,28 @@ def enroll(path, name, essay, upload, regions, atlas=None, *, draft=None):
             db.execute(
                 "INSERT OR REPLACE INTO samples VALUES (?,?,?)",
                 (profile, token, blob.getvalue()),
+            )
+        for number, line in enumerate(reviewed_lines):
+            if (
+                not line.get("confirmed")
+                or line.get("ignored")
+                or len(line["text"].split()) < 2
+            ):
+                continue
+            # Extract from the oriented original so interword spacing and baseline survive.
+            left, top, right, bottom = line["box"]
+            if (
+                not 0 <= left < right <= paper.width
+                or not 0 <= top < bottom <= paper.height
+            ):
+                raise ValueError("Reviewed reference line lies outside the page.")
+            line_image = paper.crop((left, top, right, bottom)).convert("L")
+            line_image.thumbnail((2048, 192), Image.Resampling.LANCZOS)
+            buffer = BytesIO()
+            line_image.save(buffer, format="PNG")
+            db.execute(
+                "INSERT INTO reference_lines VALUES (?,?,?,?)",
+                (profile, number, line["text"], buffer.getvalue()),
             )
     return profile
 

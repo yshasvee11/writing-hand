@@ -1,0 +1,2 @@
+-r diffbrush-cpu.txt
+transformers==5.15.1

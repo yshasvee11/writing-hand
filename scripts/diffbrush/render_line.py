@@ -54,7 +54,7 @@ def load_model(upstream, weights):
     return symbols, model, vae, diffusion
 
 
-def render_loaded(loaded, reference, text, destination, steps, seed):
+def render_loaded(loaded, reference, text, destination, steps, seed, width_px=1024):
     symbols, model, vae, diffusion = loaded
     content = (
         1 - torch.from_numpy(np.stack([symbols[ord(c)] for c in text])).float()[None]
@@ -71,7 +71,7 @@ def render_loaded(loaded, reference, text, destination, steps, seed):
     torch.manual_seed(seed)
     with torch.inference_mode():
         image = diffusion.ddim_sample(
-            model, vae, 1, torch.randn(1, 4, 8, 128), style, content, steps, 0
+            model, vae, 1, torch.randn(1, 4, 8, width_px // 8), style, content, steps, 0
         )[0]
     pixels = (image.mean(0).clamp(0, 1).numpy() * 255).round().astype(np.uint8)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -122,6 +122,9 @@ if __name__ == "__main__":
     ):
         parser.error("Supported limits are 1–96 lines and 1–1000 sampling steps.")
     for item in items:
+        width = item.get("width_px", 1024)
+        if type(width) is not int or not 128 <= width <= 1024 or width % 64:
+            parser.error("Line canvas width must be a multiple of 64 between 128 and 1024.")
         line = item["text"]
         if not line.strip() or len(line) > 61 or set(line) - set(IAM_ALPHABET):
             parser.error("Each line must contain 1–61 supported characters.")
@@ -134,5 +137,6 @@ if __name__ == "__main__":
             Path(item["output"]),
             args.steps,
             args.seed + index,
+            item.get("width_px", 1024),
         )
     print(f"Saved {len(items)} line(s) in {time.monotonic() - started:.1f} seconds.")

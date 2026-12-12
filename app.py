@@ -46,7 +46,7 @@ def command_args(value):
 LINES_PER_PAGE = 22
 
 
-def neural_pages(command, content, samples, fmt, stop=None):
+def neural_pages(command, content, samples, fmt, stop=None, *, quality=False, reference_lines=()):
     content = content.replace("\r\n", "\n").replace("\r", "\n").expandtabs(4)
     if (
         not content.strip()
@@ -69,16 +69,26 @@ def neural_pages(command, content, samples, fmt, stop=None):
     with worker_slot(), tempfile.TemporaryDirectory() as td:
         directory = Path(td)
         items = []
+        authentic_lines = dict(reference_lines) if quality else {}
         for index, line in enumerate(lines):
             if not line.strip():
+                continue
+            if line in authentic_lines:
+                (directory / f"line-{index}.png").write_bytes(authentic_lines[line])
                 continue
             target = set(line)
             token = max(samples, key=lambda word: (len(set(word) & target), len(word)))
             reference = directory / f"reference-{index}.png"
-            reference.write_bytes(samples[token])
+            if quality:
+                from writing_hand.references import labeled_reference
+                token, image = labeled_reference(line, samples, reference_lines)
+                reference.write_bytes(image)
+            else:
+                reference.write_bytes(samples[token])
             items.append(
                 {
                     "reference": str(reference),
+                    "reference_text": token,
                     "text": line,
                     "output": str(directory / f"line-{index}.png"),
                 }
@@ -86,23 +96,27 @@ def neural_pages(command, content, samples, fmt, stop=None):
         manifest = directory / "lines.json"
         manifest.write_text(json.dumps(items), encoding="utf-8")
         try:
-            from writing_hand.verification import render_verified
+            from writing_hand.verification import render_quality, render_verified
 
             ocr = os.getenv("WRITING_HAND_OCR_COMMAND")
-            discrepancies = render_verified(
+            alternate = os.getenv("WRITING_HAND_ERUKU_COMMAND") if quality else None
+            options = {"alternate_command": command_args(alternate)} if alternate else {}
+            renderer = render_quality if quality else render_verified
+            discrepancies = renderer(
                 command_args(command),
                 manifest,
                 items,
                 command_args(ocr) if ocr else None,
                 stop,
-            )
+                **options,
+            ) if items else []
             for index, line in enumerate(lines):
                 row = index % LINES_PER_PAGE
                 if row == 0:
                     page = Image.new("RGB", (1240, 1754), "white")
                     ImageDraw.Draw(page).text(
                         (80, 1685),
-                        f"Synthetic handwriting / DiffBrush / page {len(pages) + 1}",
+                        f"Synthetic handwriting / page {len(pages) + 1}",
                         fill="#434343",
                     )
                     pages.append(page)
@@ -267,6 +281,8 @@ def create_app(database=None):
             rows = db.execute(
                 "SELECT token,image FROM samples WHERE profile=?", (profile,)
             ).fetchall()
+            quality = form.get("engine") == "diffbrush" and form.get("quality", "best") == "best"
+            references = db.execute("SELECT transcript,image FROM reference_lines WHERE profile=?", (profile,)).fetchall() if quality else []
         if not rows:
             abort(404)
         discrepancies = None
@@ -299,7 +315,7 @@ def create_app(database=None):
                 form.get("text", ""),
                 samples,
                 form.get("format", "pdf"),
-                stop,
+                stop, quality=quality, reference_lines=references,
             )
             missing = []
         elif engine == "samples":
