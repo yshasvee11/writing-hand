@@ -1,27 +1,61 @@
-# writing-hand
+# Writing Hand
 
-**Few-Shot Joint Personalization of Linguistic and Handwriting Style with Character-Aware Reference Selection and OCR-Guided Verification**
+Writing Hand is a local Windows app for turning approved text into a printable page using your own writing samples. Enroll with a self-authored essay, its handwritten copy and labeled word crops. Review the wording before exporting.
 
-## Overview
+## Start the studio
 
-`writing-hand` is a two-stage personalized text and handwriting generation system:
+Run the following in PowerShell from the checkout. Python 3.12 was used for verification.
 
-1. **Linguistic Style Branch ([TinyStyler](https://arxiv.org/abs/2406.03874) + LLM Prompt Baseline)**: Learns a user's vocabulary, phrasing, punctuation, and sentence-structure tendencies from a small set of typed samples and rewrites arbitrary input text while preserving meaning.
-2. **Handwriting Generation Branch (DiffBrush + Reference Selection + OCR Verification)**: Generates full handwritten text lines conditioned on the rewritten text and the user's enrolled handwriting samples, using **character-aware reference selection** and **OCR-guided candidate reranking** to maximize both visual writer fidelity and legibility.
+```powershell
+./scripts/start-studio.ps1
+```
 
-## What It Can Do
+The launcher enables installed model workers. Use `-Lightweight` to start with the sample-based renderer and rule-based language suggestions. Open [Writing Hand on this laptop](http://127.0.0.1:8765). The application binds to loopback and stores writer profiles in the local data directory. Keep the terminal open while using the studio. Stop it with Ctrl+C.
 
-- **User Enrollment**: Ingest paired typed + handwritten passages (for character/style alignment) plus additional independent typed passages (for vocabulary/syntax modeling).
-- **Personalized Text Rewriting**: Convert any new text into the user's linguistic voice with controllable style-vs-meaning trade-off.
-- **Character-Aware Reference Retrieval**: Automatically select the enrolled handwritten reference lines that best cover the characters and character sequences in the target text.
-- **Handwritten Line & Page Synthesis**: Render realistic, style-consistent handwritten lines.
-- **OCR-Guided Candidate Verification**: Generate multiple candidates per line, verify text accuracy with HTR/OCR, and rank outputs by style, content, readability, and layout consistency.
-- **Controlled Benchmarking**: Evaluate language quality, handwriting style similarity (HWD/FID), and text accuracy (CER/WER) across 1, 3, 5, and 10 enrollment samples.
+## Use your own writing
 
-## Documentation
+1. Enter a profile name and paste your typed essay. Upload an upright PNG or JPEG of the handwritten version.
+2. Choose Detect lines and align transcript. Review the proposals, correct uncertain boxes or spans, and confirm the lines to save. You can also select individual words manually. Include punctuation when it appears in the selected crop. Confirm enrollment.
+3. Enter the new passage. Review any proposed rewrite before rendering. The sample-based renderer reuses enrolled words and displays other words in print. For unseen words in handwritten characters, use the letter-based renderer.
+4. For more complete letter coverage, download the calibration sheet. Write one character inside its labeled box, below the label, leaving the heading, margins and grid intact. Use dark ink on a white background. Upload an upright, aligned scan or a digitally filled copy with the original proportions. Empty cells are permitted. The renderer identifies any missing characters needed for a passage.
+5. Export a PNG or a multi-page PDF. The local glyph renderer preserves individual letter shapes. Select DiffBrush for neural line generation. It loads once per passage and supports up to 96 wrapped lines. Check the exported page against your approved wording. The CPU trial reproduced a full sentence, and a separate trial repeated fragments on two short prompts.
 
-- [Detailed Project & Research Plan](docs/PLAN.md)
+## Model qualification
 
-## Ethics & Responsible Use
+TinyStyler proposes wording from an essay and DiffBrush aims to synthesize complete handwritten lines from references. Each has a separate runtime qualification report. The CPU renderers run independently of model downloads.
 
-This project is intended solely for personalized writing assistance and research with explicit writer consent. Generated outputs should be clearly labeled as synthetic; signature reproduction and document falsification are explicitly out of scope.
+- [TinyStyler setup and machine result](docs/TINYSTYLER.md)
+- [DiffBrush compatibility result](docs/DIFFBRUSH.md)
+- [Product delivery plan and release criteria](docs/PLAN.md)
+
+## Studio design and frontend build
+
+The studio uses a light ivory and pearl palette. Its primary actions use the original WebGL glass layer, and its export format selector uses the Liquid Glass segmented control. The browser loads a checked-in local bundle. For changes to the React components, run `npm ci` and `npm run build` from `frontend/`. Native controls remain available with reduced motion. The license is included under `frontend/vendor/liquid-glass/`. [Liquid Glass source](https://github.com/bilalgursen/liquid-glass) · [Component documentation](https://liquidglass.onemorethink.dev/docs)
+
+## Verification
+
+```powershell
+./scripts/check-machine.ps1 -Json
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Use synthetic or explicitly consented samples. Local profile data, generated documents and downloaded weights are excluded from Git.
+
+## Repository layout
+
+| Location | Contents |
+| --- | --- |
+| `app.py` | Flask routes and local service entry point |
+| `writing_hand/` | Profile storage, language review, page rendering and verification |
+| `writing_hand_enrollment/` | Automatic page analysis, reviewer edits and confirmed word boxes |
+| `frontend/`, `templates/`, `static/` | Editable glass controls, Flask page and browser-ready assets |
+| `scripts/`, `requirements/` | Local launcher, optional model setup, inference workers and pinned ML dependencies |
+| `tests/` | Product workflows, enrollment, rendering and error handling |
+| `docs/` | Setup, release criteria, qualification records and [paper index](docs/papers/README.md) |
+| `weights/`, `data/`, `outputs/` | Local model weights, private profiles and generated artifacts |
+
+See the [enrollment guide](docs/ENROLLMENT.md) for analysis and correction contracts and the [OCR guide](docs/OCR.md) for offline line verification.
+
+## Local release record
+
+The [acceptance report](docs/ACCEPTANCE.md) gives the measured CPU timings, memory use and quality findings. Long DiffBrush exports can be cancelled from the studio and retried using Export page. [Distribution inventory](docs/DISTRIBUTION.md)

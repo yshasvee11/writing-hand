@@ -1,0 +1,7 @@
+{
+  "name": "writing-hand-studio",
+  "private": true,
+  "scripts": {"build": "esbuild studio.tsx --bundle --minify --jsx=automatic --outfile=../static/studio-glass.js"},
+  "dependencies": {"@ui-sdk/core": "0.1.0-beta.13", "@ui-sdk/react": "0.1.0-beta.13", "react": "19.2.3", "react-dom": "19.2.3"},
+  "devDependencies": {"esbuild": "0.27.2"}
+}

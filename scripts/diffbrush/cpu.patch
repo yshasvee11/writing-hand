@@ -1,0 +1,38 @@
+diff --git a/models/encoder.py b/models/encoder.py
+index 531dd35..d5ce351 100644
+--- a/models/encoder.py
++++ b/models/encoder.py
+@@ -46,14 +46,14 @@ class Mix_TR(nn.Module):
+         self._reset_parameters()
+ 
+         ### style encoder
+-        self.Feat_Encoder = models.resnet18(weights='ResNet18_Weights.DEFAULT')
++        self.Feat_Encoder = models.resnet18(weights=None)
+         self.Feat_Encoder.conv1 = nn.Conv2d(1, 64, kernel_size=7, stride=2, padding=3, bias=False)
+         self.Feat_Encoder.layer4 = nn.Identity()
+         self.Feat_Encoder.fc = nn.Identity()
+         self.Feat_Encoder.avgpool = nn.Identity()
+         self.style_dilation_layer = resnet18_dilation().conv5_x
+         ### content encoder
+-        self.content_encoder = nn.Sequential(*([nn.Conv2d(1, 64, kernel_size=7, stride=2, padding=3, bias=False)] +list(models.resnet18(weights='ResNet18_Weights.DEFAULT').children())[1:-2]))
++        self.content_encoder = nn.Sequential(*([nn.Conv2d(1, 64, kernel_size=7, stride=2, padding=3, bias=False)] +list(models.resnet18(weights=None).children())[1:-2]))
+ 
+         # proxy projection head
+         self.vertical_proxy = Proxy_Anchor(nb_classes=nb_classes, sz_embed=d_model, proxy_mode='only_real')
+diff --git a/models/loss.py b/models/loss.py
+index 9d5edd8..32d719a 100644
+--- a/models/loss.py
++++ b/models/loss.py
+@@ -116,10 +116,10 @@ class Proxy_Anchor(torch.nn.Module):
+         torch.nn.Module.__init__(self)
+         # Proxy Anchor Initialization
+         if proxy_mode == "only_real":
+-            self.proxies = torch.nn.Parameter(torch.randn(nb_classes, sz_embed).cuda())
++            self.proxies = torch.nn.Parameter(torch.randn(nb_classes, sz_embed))
+             print("Proxy Anchor Initialization: only real" )
+         elif proxy_mode == "real_fake":
+-            self.proxies = torch.nn.Parameter(torch.randn(nb_classes*2, sz_embed).cuda())
++            self.proxies = torch.nn.Parameter(torch.randn(nb_classes*2, sz_embed))
+             print("Proxy Anchor Initialization: real and fake")
+         else:
+             raise ValueError("proxy_mode must be either 'only_real' or 'real_fake'")

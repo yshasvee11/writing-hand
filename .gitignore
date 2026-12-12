@@ -24,3 +24,7 @@ Thumbs.db
 .vscode/
 .idea/
 .env
+node_modules/
+
+# Local qualification image rendered from the downloaded IAM examples
+/static/handwriting-sample.png

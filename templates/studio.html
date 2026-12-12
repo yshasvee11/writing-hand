@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="studio-token" content="{{csrf}}"><link rel="icon" href="data:,"><title>Writing Hand studio</title><link rel="stylesheet" href="/static/studio.css"><script defer src="/static/studio.js"></script><script defer src="/static/enrollment-review.js"></script><script defer src="/static/studio-glass.js"></script></head>
+<body><header><span class="mark" aria-hidden="true">W</span><strong>Writing Hand</strong><nav aria-label="Studio"><a href="#profile">Writer profile</a><a href="#compose">Compose</a></nav><span class="local">On device</span></header>
+<main><div class="opening"><div><h1>Writing studio<span>.</span></h1><p>Shape a passage in your voice and handwriting.</p></div>{% if sample_available %}<figure><img src="/static/handwriting-sample.png" alt="The quick brown fox returns home today." width="1024" height="64"><figcaption>DiffBrush handwriting sample</figcaption></figure>{% endif %}</div><div class="columns">
+<section id="profile"><h2>Writer profile</h2>
+<form id="enroll"><label>Writer name<input name="name" maxlength="100" required></label>
+<label>Typed essay<textarea name="essay" rows="3" maxlength="50000" placeholder="Paste the transcript of your handwritten page." required></textarea></label>
+<label>Handwritten page<input id="image" name="image" type="file" accept="image/png,image/jpeg" required></label>
+<div id="editor" hidden>
+{% if ocr %}<label class="check"><input type="checkbox" id="use-ocr"> Read line text with OCR</label>{% endif %}
+<button type="button" id="detect">Detect lines and align transcript</button>
+<div id="review" hidden><label>Detected line<select id="review-line"></select></label>
+<p id="review-evidence"></p><label>Line transcript<input id="line-text"></label>
+<label>Transcript start and end offsets<input id="line-span" placeholder="0, 25"></label>
+<p>Drag a replacement box on the page to adjust the selected line or word. Use the transcript offsets to distinguish repeated phrases.</p>
+<button type="button" id="add-line">Add drawn line</button> <button type="button" id="edit-line">Apply line edits</button> <button type="button" id="merge-line">Merge with next</button>
+<button type="button" id="split-line">Split line</button> <button type="button" id="ignore-line">Ignore line</button>
+<details id="review-words" open><summary>Word labels</summary><div id="word-rows"></div><button id="append-word" type="button">Add drawn word box</button></details>
+<button type="button" id="confirm-line">Confirm displayed word labels</button> <button type="button" id="exit-review">Use manual enrollment</button></div>
+<p>Drag a box around one handwritten word, then label it exactly as it appears in the essay. Include attached punctuation.</p><canvas id="crop"></canvas>
+<div id="manual-words"><label>Selected word<input id="word" maxlength="100"></label><button type="button" id="add">Add sample</button> <button type="button" id="undo">Undo last</button><p id="samples"></p></div></div>
+<details><summary>Personal letter calibration</summary><p>Download the sheet, write each character in its labeled cell and upload the completed page. Personal letters can compose words missing from your essay.</p><a href="/calibration.png" download>Download calibration sheet</a><label>Completed sheet<input type="file" name="calibration" accept="image/png,image/jpeg"></label></details>
+<label class="check"><input type="checkbox" name="consent" value="yes" required> I have permission to use these writing samples.</label>
+<button class="primary">Save profile</button></form></section>
+<section id="compose"><h2>Compose a page</h2><label>Writer<select id="writer"><option value="">Choose a profile</option>{% for p in profiles %}<option value="{{p.id}}">{{p.name}}</option>{% endfor %}</select></label>
+<label>Source text<textarea id="source" rows="5" maxlength="4000"></textarea></label>
+<button id="rewrite">{{ "Suggest a personalized rewrite" if rewrite else "Match spelling and contractions" }}</button>
+{% if not rewrite %}<small>Uses the spelling and contraction patterns found in your essay.</small>{% endif %}
+<label>Text to render<textarea id="approved" rows="5" maxlength="4000"></textarea></label>
+<label>Handwriting method<select id="engine"><option value="samples">Enrolled word samples</option><option value="essay_letters">Letters from essay word samples</option><option value="glyphs">Personal letters from calibration sheet</option>{% if diffbrush %}<option value="diffbrush">DiffBrush neural handwriting</option>{% endif %}</select></label>
+<p id="method">Enrolled words use your actual crops. Other words appear in print.</p>
+<label>File type<select id="format"><option value="pdf">PDF document</option><option value="png">Single-page PNG</option></select></label><div id="format-glass"></div>
+<button class="primary" id="export">Export page</button> <button type="button" id="cancel-export" hidden>Cancel export</button> <button id="delete">Delete profile</button></section>
+</div><output id="status" aria-live="polite"></output></main></body></html>
