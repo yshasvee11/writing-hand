@@ -30,6 +30,6 @@
 <label>Handwriting method<select id="engine"><option value="samples">Enrolled word samples</option><option value="essay_letters">Letters from essay word samples</option><option value="glyphs">Personal letters from calibration sheet</option>{% if diffbrush %}<option value="diffbrush" selected>Personalized neural handwriting</option>{% endif %}</select></label>
 {% if diffbrush %}<label id="quality-field">Handwriting quality<select id="quality"><option value="best">Highest quality</option><option value="fast">Fast preview</option></select></label>{% endif %}
 <p id="method">{% if diffbrush %}Uses longer sampling and, when OCR is installed, compares several versions of each line. Allow around 30 minutes. Long passages can take longer.{% else %}Enrolled words use your actual crops. Other words appear in print.{% endif %}</p>
-<label>File type<select id="format"><option value="pdf">PDF document</option><option value="png">Single-page PNG</option></select></label><div id="format-glass"></div>
+<label>File type<select id="format"><option value="pdf">PDF document</option><option value="png">Single-page PNG</option><option value="ipynb">Colab GPU notebook</option></select></label><div id="format-glass"></div>
 <button class="primary" id="export">Export page</button> <button type="button" id="cancel-export" hidden>Cancel export</button> <button id="delete">Delete profile</button></section>
 </div><output id="status" aria-live="polite"></output></main></body></html>

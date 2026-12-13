@@ -152,23 +152,34 @@ async function neuralExport(path, form) {
     cancel.onclick = null;
   }
 }
+byId('format').addEventListener('change', () => {
+  const notebook = byId('format').value === 'ipynb';
+  byId('engine').disabled = notebook;
+  if (byId('quality')) byId('quality').disabled = notebook;
+  if (notebook) feedback('Colab uses highest-quality DiffBrush. The notebook includes your approved text and selected handwriting samples.');
+});
 byId('export').onclick = async event => {
   const button = event.currentTarget;
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
-  feedback(byId('engine').value === 'diffbrush' ? 'Rendering on this laptop. Longer passages take several minutes.' : 'Preparing your export…');
+  feedback(byId('format').value !== 'ipynb' && byId('engine').value === 'diffbrush' ? 'Rendering on this laptop. Longer passages take several minutes.' : 'Preparing your export…');
   try {
     const fmt = byId('format').value;
     const engine = byId('engine').value;
     const form = new URLSearchParams({text: byId('approved').value, engine, quality: byId('quality')?.value || 'fast', format: fmt});
     const path = writerPath();
-    const response = engine === 'diffbrush' ? await neuralExport(path, form) : await post(path+'/render', form);
-    const url = URL.createObjectURL(await response.blob());
+    const response = fmt === 'ipynb' ? await post(path+'/notebook', form) : engine === 'diffbrush' ? await neuralExport(path, form) : await post(path+'/render', form);
+    const file = await response.blob();
+    const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
     link.download = 'writing-hand.'+fmt;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url),5000);
+    if (fmt === 'ipynb') {
+      feedback('Notebook ready. Upload it to Google Colab, select a GPU runtime, then run all cells to download your pages.');
+      return;
+    }
     const review = response.headers.get('X-Review-Lines');
     feedback(review === null ? 'Export ready. Distinct words rendered in print: '+response.headers.get('X-Printed-Word-Types')+'.' : review ? 'Export ready. OCR discrepancies require visual review on lines '+review+'.' : 'Export ready. No generated lines were flagged for review.');
   } catch (err) { feedback(err.message); }

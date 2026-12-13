@@ -1,4 +1,4 @@
-"""Generate handwritten lines with the pinned DiffBrush IAM model on CPU."""
+"""Generate handwritten lines with the pinned DiffBrush IAM model on CPU or CUDA."""
 
 import argparse
 import hashlib
@@ -20,7 +20,7 @@ IAM_ALPHABET = (
 )
 
 
-def load_model(upstream, weights):
+def load_model(upstream, weights, device='cpu'):
     glyph_data = (upstream / "files/unifont.pickle").read_bytes()
     if hashlib.sha256(glyph_data).hexdigest() != GLYPH_SHA256:
         raise ValueError("Unexpected glyph asset. Check the upstream revision.")
@@ -46,11 +46,11 @@ def load_model(upstream, weights):
         weights / "DiffBrush-ckpt.pt", weights_only=True, mmap=True, map_location="cpu"
     )
     model.load_state_dict(state, strict=True, assign=True)
-    model.eval()
+    model.eval().to(device)
     vae = AutoencoderKL.from_pretrained(
         str(weights / "vae"), local_files_only=True
-    ).eval()
-    diffusion = Diffusion(device="cpu")
+    ).eval().to(device)
+    diffusion = Diffusion(device=device)
     return symbols, model, vae, diffusion
 
 
@@ -71,9 +71,10 @@ def render_loaded(loaded, reference, text, destination, steps, seed, width_px=10
     torch.manual_seed(seed)
     with torch.inference_mode():
         image = diffusion.ddim_sample(
-            model, vae, 1, torch.randn(1, 4, 8, width_px // 8), style, content, steps, 0
+            model, vae, 1, torch.randn(1, 4, 8, width_px // 8, device=diffusion.device),
+            style.to(diffusion.device), content.to(diffusion.device), steps, 0
         )[0]
-    pixels = (image.mean(0).clamp(0, 1).numpy() * 255).round().astype(np.uint8)
+    pixels = (image.mean(0).clamp(0, 1).cpu().numpy() * 255).round().astype(np.uint8)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
         dir=destination.parent, suffix=".png", delete=False
@@ -91,6 +92,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--upstream", type=Path, default=Path("outputs/diffbrush-upstream")
     )
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--weights", type=Path, default=Path("weights/diffbrush"))
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--text")
@@ -128,7 +130,7 @@ if __name__ == "__main__":
         line = item["text"]
         if not line.strip() or len(line) > 61 or set(line) - set(IAM_ALPHABET):
             parser.error("Each line must contain 1–61 supported characters.")
-    loaded = load_model(args.upstream, args.weights)
+    loaded = load_model(args.upstream, args.weights, args.device)
     for index, item in enumerate(items):
         render_loaded(
             loaded,

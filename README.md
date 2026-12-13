@@ -60,3 +60,9 @@ See the [enrollment guide](docs/ENROLLMENT.md) for analysis and correction contr
 ## Local release record
 
 The [acceptance report](docs/ACCEPTANCE.md) gives the measured CPU timings, memory use and quality findings. Long DiffBrush exports can be cancelled from the studio and retried using Export page. [Distribution inventory](docs/DISTRIBUTION.md)
+
+### Export to Google Colab
+
+Choose a writer, review the passage, then select **Colab GPU** under **File type** and export. The downloaded notebook contains the approved text and the handwriting crops needed for that passage. Open [Google Colab](https://colab.research.google.com/), select **File → Upload notebook**, choose a GPU under **Runtime → Change runtime type**, and run all cells. The first run fetches model weights. GPU availability and download time depend on the session.
+
+The notebook uses DiffBrush with OCR-ranked candidates and a soft 30-minute rendering target. Its final cell downloads a ZIP containing a multipage PDF, a PNG for each page, and a JSON list of lines flagged for review. Rerun the final cell to download again while the runtime is connected.

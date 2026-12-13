@@ -45,6 +45,15 @@ class StudioWorkflow(unittest.TestCase):
         self.assertEqual(result.status_code, 201, result.data)
         return "/profiles/" + result.json["profile"]
 
+    def test_export_colab_without_local_models(self):
+        path = self.enroll() + "/notebook"
+        response = self.client.post(path, headers=self.headers, data={"text": "A new line"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "application/x-ipynb+json")
+        self.assertIn("writing-hand.ipynb", response.headers["Content-Disposition"])
+        self.assertEqual(json.loads(response.data)["metadata"]["accelerator"], "GPU")
+        self.assertEqual(self.client.post(path, headers=self.headers, data={"text": ""}).status_code, 400)
+
     def test_enroll_render_reopen_delete(self):
         path = self.enroll()
         self.assertIn(b"Alice", self.client.get("/").data)

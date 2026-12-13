@@ -8,8 +8,9 @@ function FormatTabs() {
   const [value, setValue] = useState(select.value)
   return <GlassTabs aria-label="File type" size="sm" value={value} onValueChange={format => {
     select.value = format
+    select.dispatchEvent(new Event('change'))
     setValue(format)
-  }} options={[{value: 'pdf', label: 'PDF document'}, {value: 'png', label: 'PNG image'}]} className="format-tabs" />
+  }} options={[{value: 'pdf', label: 'PDF document'}, {value: 'png', label: 'PNG image'}, {value: 'ipynb', label: 'Colab GPU'}]} className="format-tabs" />
 }
 
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {

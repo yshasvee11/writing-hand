@@ -46,7 +46,7 @@ def command_args(value):
 LINES_PER_PAGE = 22
 
 
-def neural_pages(command, content, samples, fmt, stop=None, *, quality=False, reference_lines=()):
+def passage_lines(content):
     content = content.replace("\r\n", "\n").replace("\r", "\n").expandtabs(4)
     if (
         not content.strip()
@@ -63,6 +63,11 @@ def neural_pages(command, content, samples, fmt, stop=None, *, quality=False, re
         raise ValueError(
             "This passage exceeds 96 handwriting lines. Split it into smaller documents."
         )
+    return lines
+
+
+def neural_pages(command, content, samples, fmt, stop=None, *, quality=False, reference_lines=()):
+    lines = passage_lines(content)
     if fmt == "png" and len(lines) > LINES_PER_PAGE:
         raise ValueError("This passage spans multiple pages. Choose PDF.")
     pages = []
@@ -356,6 +361,20 @@ def create_app(database=None):
     from writing_hand.export_jobs import Exports
 
     exports = Exports(render_content)
+
+    @app.post("/profiles/<profile>/notebook")
+    def notebook(profile):
+        from writing_hand.colab import build_notebook
+
+        lines = passage_lines(request.form.get("text", ""))
+        with connect(db_path) as db:
+            samples = dict(db.execute("SELECT token,image FROM samples WHERE profile=?", (profile,)))
+            if not samples:
+                abort(404)
+            refs = list(db.execute("SELECT transcript,image FROM reference_lines WHERE profile=?", (profile,)))
+        data = build_notebook(lines, samples, refs, LINES_PER_PAGE)
+        return send_file(BytesIO(data), mimetype="application/x-ipynb+json",
+                         as_attachment=True, download_name="writing-hand.ipynb", max_age=0)
 
     @app.post("/profiles/<profile>/render")
     def render(profile):
