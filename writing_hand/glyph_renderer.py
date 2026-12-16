@@ -66,7 +66,7 @@ def extract_atlas(image_bytes: bytes) -> bytes:
     return _png(atlas)
 
 
-def render_page(atlas_bytes: bytes, text: str) -> list[Image.Image]:
+def render_page(atlas_bytes: bytes, text: str, *, strip=False) -> list[Image.Image]:
     if not text.strip() or len(text) > 20000:
         raise ValueError("Enter between 1 and 20,000 characters.")
     text = text.replace("\r\n", "\n").replace("\r", "\n").expandtabs(4)
@@ -92,6 +92,18 @@ def render_page(atlas_bytes: bytes, text: str) -> list[Image.Image]:
         missing.append(char)
     if missing:
         raise ValueError("Missing handwritten glyphs: " + " ".join(missing))
+
+    if strip:
+        width = sum(16 if char==" " else glyphs[char].width+4 for char in text)
+        line = Image.new("L",(width,58),255)
+        x = 0
+        for char in text:
+            if char in glyphs:
+                line.paste(glyphs[char],(x,0))
+                x += glyphs[char].width+4
+            else:
+                x += 16
+        return [line]
 
     def new_page():
         page = Image.new("L", PAPER, "white")

@@ -10,10 +10,10 @@ from uuid import uuid4
 from flask import abort, jsonify, request
 from PIL import Image, ImageOps
 
-from writing_hand.handwriting_store import connect, enroll
+from writing_hand.handwriting_store import connect, enroll, sheet_options
 
 
-def register_enrollment(app, db_path, worker_slot, command_args):
+def register_enrollment(app, db_path, worker_slot, command_args, on_change=None):
     with connect(db_path) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS enrollment_drafts(
                    id TEXT PRIMARY KEY, revision INTEGER NOT NULL, reviewed TEXT NOT NULL,
@@ -29,6 +29,18 @@ def register_enrollment(app, db_path, worker_slot, command_args):
         if row is None:
             abort(404, description="The enrollment draft has expired.")
         return row
+
+    def guides(result, raw):
+        from writing_hand.layout import baseline
+
+        with Image.open(BytesIO(raw)) as src:
+            paper = ImageOps.exif_transpose(src).convert("L")
+        for line in result["lines"]:
+            left, top, right, bottom = line["box"]
+            crop = paper.crop((left, top, right, bottom))
+            crop.thumbnail((1200, 160))
+            line["baseline"] = top + baseline(crop) * (bottom - top) / crop.height
+        return result
 
     @app.post("/enrollment/analyze")
     def analyze():
@@ -97,7 +109,7 @@ def register_enrollment(app, db_path, worker_slot, command_args):
                 "INSERT INTO enrollment_drafts VALUES (?,?,?,?,unixepoch())",
                 (draft, result["revision"], json.dumps(result), page),
             )
-        return jsonify(draft=draft, analysis=result), 201
+        return jsonify(draft=draft, analysis=guides(result, page)), 201
 
     @app.post("/enrollment/<draft>/review")
     def review(draft):
@@ -125,7 +137,7 @@ def register_enrollment(app, db_path, worker_slot, command_args):
             ).rowcount
         if not updated:
             return jsonify(error="The draft changed while edits were being saved."), 409
-        return jsonify(analysis=result)
+        return jsonify(analysis=guides(result, row["page"]))
 
     @app.post("/enrollment/<draft>/save")
     def complete(draft):
@@ -155,7 +167,10 @@ def register_enrollment(app, db_path, worker_slot, command_args):
             atlas,
             draft=(draft, row["revision"]),
             reviewed_lines=analysis["lines"],
+            **sheet_options(request.form),
         )
+        if on_change and request.form.get("append"):
+            on_change(profile)
         return jsonify(profile=profile), 201
 
     @app.post("/enrollment/<draft>/discard")

@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -5,6 +6,8 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
+
+from .layout import measure
 
 
 @contextmanager
@@ -25,6 +28,21 @@ def initialize(path):
         db.executescript("""
             CREATE TABLE IF NOT EXISTS profiles(
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, essay TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS sheets(
+                id TEXT PRIMARY KEY, profile TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+                essay TEXT NOT NULL, geometry TEXT NOT NULL, scan BLOB, atlas BLOB,
+                added INTEGER DEFAULT(unixepoch()));
+            CREATE TABLE IF NOT EXISTS examples(
+                sheet TEXT NOT NULL REFERENCES sheets(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL, label TEXT NOT NULL, image BLOB NOT NULL);
+            CREATE INDEX IF NOT EXISTS examples_sheet ON examples(sheet);
+            CREATE TABLE IF NOT EXISTS saved_ink(
+                profile TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+                key TEXT NOT NULL, image BLOB NOT NULL, info TEXT NOT NULL, digest TEXT NOT NULL,
+                PRIMARY KEY(profile,key));
+            CREATE TABLE IF NOT EXISTS documents(
+                profile TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+                content TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS atlases(
                 profile TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE, image BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS reference_lines(
@@ -37,8 +55,91 @@ def initialize(path):
         """)
 
 
+def sheets(db, profile):
+    return db.execute(
+        "SELECT * FROM sheets WHERE profile=? ORDER BY rowid", (profile,)
+    ).fetchall()
+
+
+def rebuild(db, profile):
+    """Maintain the existing word and line tables for older clients and the CLI."""
+    pages = sheets(db, profile)
+    if not pages:
+        raise ValueError("Keep one sheet or delete the entire writer profile.")
+    for table in ("samples", "atlases", "reference_lines", "saved_ink", "documents"):
+        db.execute(f"DELETE FROM {table} WHERE profile=?", (profile,))
+    db.execute(
+        "UPDATE profiles SET essay=? WHERE id=?",
+        ("\n\n".join(page["essay"] for page in pages), profile),
+    )
+    number = 0
+    for page in pages:
+        if page["atlas"]:
+            db.execute(
+                "INSERT OR REPLACE INTO atlases VALUES (?,?)", (profile, page["atlas"])
+            )
+        for kind, label, image in db.execute(
+            "SELECT kind,label,image FROM examples WHERE sheet=? ORDER BY rowid",
+            (page["id"],),
+        ):
+            if kind == "word":
+                db.execute(
+                    "INSERT OR REPLACE INTO samples VALUES (?,?,?)",
+                    (profile, label, image),
+                )
+            else:
+                db.execute(
+                    "INSERT INTO reference_lines VALUES (?,?,?,?)",
+                    (profile, number, label, image),
+                )
+                number += 1
+
+
+def import_legacy(db, profile):
+    old = db.execute("SELECT essay FROM profiles WHERE id=?", (profile,)).fetchone()
+    if not old:
+        raise ValueError("This writer no longer exists.")
+    if not sheets(db, profile):
+        key = uuid.uuid4().hex
+        db.execute(
+            """INSERT INTO sheets(id,profile,essay,geometry,atlas)
+                     VALUES (?,?,?,?,(SELECT image FROM atlases WHERE profile=?))""",
+            (key, profile, old[0], '{"stats":{},"lines":[]}', profile),
+        )
+        db.execute(
+            "INSERT INTO examples SELECT ?, 'word', token,image FROM samples WHERE profile=?",
+            (key, profile),
+        )
+        db.execute(
+            "INSERT INTO examples SELECT ?, 'line', transcript,image FROM reference_lines WHERE profile=?",
+            (key, profile),
+        )
+
+
+def sheet_options(form):
+    roles = json.loads(form.get("roles", "{}"))
+    if not isinstance(roles, dict):
+        raise ValueError("Invalid line roles.")  # noqa: TRY004 - invalid form data
+    return {
+        "append": form.get("append"),
+        "roles": roles,
+        "retain": form.get("retain") == "yes",
+    }
+
+
 def enroll(
-    path, name, essay, upload, regions, atlas=None, *, draft=None, reviewed_lines=()
+    path,
+    name,
+    essay,
+    upload,
+    regions,
+    atlas=None,
+    *,
+    draft=None,
+    reviewed_lines=(),
+    append=None,
+    roles=None,
+    retain=False,
 ):
     try:
         with Image.open(upload) as source:
@@ -47,6 +148,7 @@ def enroll(
                 or source.width * source.height > 20_000_000
             ):
                 raise ValueError("Choose a JPEG or PNG page under 20 megapixels.")
+            orientation = source.getexif().get(274, 1)
             page = ImageOps.exif_transpose(source).convert("RGBA")
             paper = Image.new("RGB", page.size, "white")
             paper.paste(page, mask=page.getchannel("A"))
@@ -54,7 +156,18 @@ def enroll(
         raise ValueError("The handwriting image could not be read.") from exc
     if not isinstance(regions, list) or not 1 <= len(regions) <= 150:
         raise ValueError("Select between 1 and 150 word samples.")
-    profile = uuid.uuid4().hex
+    profile = append or uuid.uuid4().hex
+    key = uuid.uuid4().hex
+    geometry = measure(paper, reviewed_lines, roles or {})
+    geometry["orientation"] = orientation
+    geometry["words"] = [r.get("box") for r in regions if isinstance(r, dict)]
+    scan = None
+    if retain:
+        preview = paper.copy()
+        preview.thumbnail((1600, 2200))
+        buf = BytesIO()
+        preview.save(buf, "JPEG", quality=93)
+        scan = buf.getvalue()
     words = set(essay.split())
     with connect(path) as db:
         if draft is not None:
@@ -65,9 +178,14 @@ def enroll(
                 raise ValueError(
                     "The review changed. Reload the current revision before saving."
                 )
-        db.execute("INSERT INTO profiles VALUES (?,?,?)", (profile, name, essay))
-        if atlas is not None:
-            db.execute("INSERT INTO atlases VALUES (?,?)", (profile, atlas))
+        if append:
+            import_legacy(db, profile)
+        else:
+            db.execute("INSERT INTO profiles VALUES (?,?,?)", (profile, name, essay))
+        db.execute(
+            "INSERT INTO sheets(id,profile,essay,geometry,scan,atlas) VALUES(?,?,?,?,?,?)",
+            (key, profile, essay, json.dumps(geometry), scan, atlas),
+        )
         for region in regions:
             if not isinstance(region, dict):
                 raise ValueError("Invalid selection.")  # noqa: TRY004 - invalid form data
@@ -92,8 +210,8 @@ def enroll(
             blob = BytesIO()
             crop.save(blob, format="PNG")
             db.execute(
-                "INSERT OR REPLACE INTO samples VALUES (?,?,?)",
-                (profile, token, blob.getvalue()),
+                "INSERT INTO examples VALUES (?,?,?,?)",
+                (key, "word", token, blob.getvalue()),
             )
         for number, line in enumerate(reviewed_lines):
             if (
@@ -114,13 +232,14 @@ def enroll(
             buffer = BytesIO()
             line_image.save(buffer, format="PNG")
             db.execute(
-                "INSERT INTO reference_lines VALUES (?,?,?,?)",
-                (profile, number, line["text"], buffer.getvalue()),
+                "INSERT INTO examples VALUES (?,?,?,?)",
+                (key, "line", line["text"], buffer.getvalue()),
             )
+        rebuild(db, profile)
     return profile
 
 
-def make_pages(content, samples):
+def make_pages(content, samples, *, strip=False):
     if not content.strip() or len(content) > 4000:
         raise ValueError("Enter 1 to 4,000 characters.")
     if any((ord(c) < 32 and c not in "\r\n\t") or ord(c) > 126 for c in content):
@@ -143,8 +262,12 @@ def make_pages(content, samples):
         pages.append(img)
         return img
 
-    page = new_page()
-    y = 80
+    page = (
+        Image.new("RGB", (min(66000, len(content) * 1080 + 200), 64), "white")
+        if strip
+        else new_page()
+    )
+    y = 0 if strip else 80
     missing = set()
     for line in content.splitlines():
         if y > 1580:
@@ -167,7 +290,7 @@ def make_pages(content, samples):
                     raise ValueError(
                         "A word exceeds the page width. Add a break before exporting."
                     )
-            if x + width > 1160:
+            if not strip and x + width > 1160:
                 x = 80
                 y += 66
             if y > 1580:
@@ -179,4 +302,6 @@ def make_pages(content, samples):
                 ImageDraw.Draw(page).text((x, y + 5), word, font=font, fill="#222222")
             x += width + 14
         y += 66
+    if strip:
+        pages = [page.crop((80, 0, x - 14, 64))]
     return pages, sorted(missing)

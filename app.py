@@ -11,10 +11,19 @@ from pathlib import Path
 from threading import BoundedSemaphore
 
 from flask import Flask, abort, jsonify, render_template, request, send_file
-from PIL import Image, ImageDraw
 
-from writing_hand.handwriting_store import connect, enroll, initialize, make_pages
+from writing_hand import layout
+from writing_hand.documents import Document
+from writing_hand.handwriting_store import (
+    connect,
+    enroll,
+    initialize,
+    make_pages,
+    sheet_options,
+)
 from writing_hand.local_style import review_warnings
+from writing_hand.page_routes import measurements, preview, register_pages
+from writing_hand.passage import digest
 
 WORKER_SLOT = BoundedSemaphore(1)
 IAM_ALPHABET = set(
@@ -66,77 +75,82 @@ def passage_lines(content):
     return lines
 
 
-def neural_pages(command, content, samples, fmt, stop=None, *, quality=False, reference_lines=()):
-    lines = passage_lines(content)
-    if fmt == "png" and len(lines) > LINES_PER_PAGE:
+def neural_pages(
+    command,
+    content,
+    samples,
+    fmt,
+    stop=None,
+    *,
+    quality=False,
+    reference_lines=(),
+    doc=None,
+    style=None,
+):
+    from writing_hand.verification import render_quality, render_verified, run_worker
+
+    passage_lines(content)
+    style = style or layout.settings([], {})
+    doc = doc or Document(None, None, {}, layout.plan(content, style), [])
+    if fmt == "png" and not style["personal"] and len(doc.rows) > LINES_PER_PAGE:
         raise ValueError("This passage spans multiple pages. Choose PDF.")
-    pages = []
     with worker_slot(), tempfile.TemporaryDirectory() as td:
         directory = Path(td)
-        items = []
-        authentic_lines = dict(reference_lines) if quality else {}
-        for index, line in enumerate(lines):
-            if not line.strip():
-                continue
-            if line in authentic_lines:
-                (directory / f"line-{index}.png").write_bytes(authentic_lines[line])
-                continue
-            target = set(line)
-            token = max(samples, key=lambda word: (len(set(word) & target), len(word)))
-            reference = directory / f"reference-{index}.png"
-            if quality:
-                from writing_hand.references import labeled_reference
-                token, image = labeled_reference(line, samples, reference_lines)
-                reference.write_bytes(image)
-            else:
-                reference.write_bytes(samples[token])
-            items.append(
-                {
-                    "reference": str(reference),
-                    "reference_text": token,
-                    "text": line,
-                    "output": str(directory / f"line-{index}.png"),
-                }
-            )
+        session = os.getenv("WRITING_HAND_SESSION_COMMAND")
+        ocr = os.getenv("WRITING_HAND_OCR_COMMAND")
+        alternate = os.getenv("WRITING_HAND_ERUKU_COMMAND") if quality else None
+        revision = os.getenv(
+            "WRITING_HAND_MODEL_REVISION", "diffbrush-da9addc-ed0d6059-v3"
+        )
+        model = digest(
+            json.dumps([revision, session, command, ocr, alternate]).encode()
+        )
+        items = doc.prepare(directory, samples, reference_lines, quality, model)
         manifest = directory / "lines.json"
         manifest.write_text(json.dumps(items), encoding="utf-8")
         try:
-            from writing_hand.verification import render_quality, render_verified
-
-            ocr = os.getenv("WRITING_HAND_OCR_COMMAND")
-            alternate = os.getenv("WRITING_HAND_ERUKU_COMMAND") if quality else None
-            options = {"alternate_command": command_args(alternate)} if alternate else {}
-            renderer = render_quality if quality else render_verified
-            discrepancies = renderer(
-                command_args(command),
-                manifest,
-                items,
-                command_args(ocr) if ocr else None,
-                stop,
-                **options,
-            ) if items else []
-            for index, line in enumerate(lines):
-                row = index % LINES_PER_PAGE
-                if row == 0:
-                    page = Image.new("RGB", (1240, 1754), "white")
-                    ImageDraw.Draw(page).text(
-                        (80, 1685),
-                        f"Synthetic handwriting / page {len(pages) + 1}",
-                        fill="#434343",
+            if items and session:
+                try:
+                    run_worker(
+                        [*command_args(session), "--manifest", str(manifest)],
+                        stop=stop,
+                        poll=doc.checkpoints,
+                        check=True,
+                        capture_output=True,
+                        timeout=240 + 1800 * len(items),
                     )
-                    pages.append(page)
-                if line.strip():
-                    with Image.open(directory / f"line-{index}.png") as src:
-                        if src.width * src.height > 4_000_000:
-                            raise ValueError("Worker image exceeds the allowed size.")
-                        ink = src.convert("RGB")
-                    ink.thumbnail((1080, 64))
-                    pages[-1].paste(ink, (80, 80 + row * 70))
+                finally:
+                    doc.checkpoints()
+                if doc.pending:
+                    raise ValueError(
+                        "Some lines were interrupted. Preview again to resume."
+                    )
+            elif items:
+                renderer = render_quality if quality else render_verified
+                options = (
+                    {"alternate_command": command_args(alternate)} if alternate else {}
+                )
+                renderer(
+                    command_args(command),
+                    manifest,
+                    items,
+                    command_args(ocr) if ocr else None,
+                    stop,
+                    **options,
+                )
+                doc.checkpoints(legacy=True)
+            pages, boxes = layout.compose(doc.rows, doc.images, style)
+            doc.save(boxes)
         except (OSError, subprocess.SubprocessError) as exc:
             raise ValueError(
                 "DiffBrush could not generate the passage. Check the configured worker and weights."
             ) from exc
-    return pages, discrepancies if ocr else None
+    flagged = [
+        i + 1
+        for i, info in doc.info.items()
+        if info.get("reading") is not None and info["reading"] != doc.rows[i]["text"]
+    ]
+    return pages, flagged if ocr or session else None
 
 
 def create_app(database=None):
@@ -149,11 +163,21 @@ def create_app(database=None):
     initialize(db_path)
     from writing_hand.enrollment_routes import register_enrollment
 
-    register_enrollment(app, db_path, worker_slot, command_args)
+    register_enrollment(
+        app, db_path, worker_slot, command_args, lambda profile: exports.forget(profile)
+    )
     csrf = secrets.token_hex(32)
+
+    from writing_hand.forms import register_forms
+    from writing_hand.tools import register_tools
+
+    register_forms(app, db_path, csrf, neural_pages)
+    register_tools(app, csrf)
 
     @app.before_request
     def check_request():
+        if request.path.startswith("/forms/"):
+            request.max_content_length=36*1024*1024
         if request.method == "POST" and not hmac.compare_digest(
             request.headers.get("X-Studio-Token", ""), csrf
         ):
@@ -177,10 +201,15 @@ def create_app(database=None):
             "studio.html",
             ocr=bool(os.getenv("WRITING_HAND_OCR_COMMAND")),
             profiles=profiles,
-            sample_available=Path(app.static_folder, "handwriting-sample.png").is_file(),
+            sample_available=Path(
+                app.static_folder, "handwriting-sample.png"
+            ).is_file(),
             csrf=csrf,
             rewrite=bool(os.getenv("WRITING_HAND_REWRITE_COMMAND")),
-            diffbrush=bool(os.getenv("WRITING_HAND_DIFFBRUSH_COMMAND")),
+            diffbrush=bool(
+                os.getenv("WRITING_HAND_DIFFBRUSH_COMMAND")
+                or os.getenv("WRITING_HAND_SESSION_COMMAND")
+            ),
         )
 
     @app.get("/calibration.png")
@@ -222,7 +251,10 @@ def create_app(database=None):
             request.files["image"].stream,
             json.loads(form.get("regions", "[]")),
             atlas,
+            **sheet_options(form),
         )
+        if form.get("append"):
+            exports.forget(profile)
         return jsonify(profile=profile), 201
 
     @app.post("/profiles/<profile>/delete")
@@ -280,19 +312,44 @@ def create_app(database=None):
 
     def render_content(profile, form, stop=None):
         with connect(db_path) as db:
+            geometry = measurements(db, profile)
             atlas = db.execute(
                 "SELECT image FROM atlases WHERE profile=?", (profile,)
             ).fetchone()
             rows = db.execute(
                 "SELECT token,image FROM samples WHERE profile=?", (profile,)
             ).fetchall()
-            quality = form.get("engine") == "diffbrush" and form.get("quality", "best") == "best"
-            references = db.execute("SELECT transcript,image FROM reference_lines WHERE profile=?", (profile,)).fetchall() if quality else []
+            quality = (
+                form.get("engine") == "diffbrush"
+                and form.get("quality", "best") == "best"
+            )
+            references = (
+                db.execute(
+                    "SELECT transcript,image FROM reference_lines WHERE profile=?",
+                    (profile,),
+                ).fetchall()
+                if quality
+                else []
+            )
         if not rows:
             abort(404)
         discrepancies = None
         engine = form.get("engine", "samples")
         samples = {r["token"]: r["image"] for r in rows}
+        style = layout.settings(geometry, form)
+        content = form.get("text", "")
+        fmt = form.get("format", "pdf")
+        doc = None
+        if fmt == "preview" or engine == "diffbrush" or form.get("layout"):
+            if not content.strip() or len(content) > 4000:
+                raise ValueError("Enter 1 to 4,000 characters.")
+            doc = Document(
+                db_path,
+                profile,
+                form,
+                layout.plan(content, style),
+                [m["id"] for m in geometry],
+            )
         if engine in {"glyphs", "essay_letters"}:
             if engine == "glyphs" and atlas is None:
                 raise ValueError(
@@ -309,10 +366,13 @@ def create_app(database=None):
                 atlas_bytes = derive_atlas(samples)
             else:
                 atlas_bytes = atlas["image"]
-            pages = render_page(atlas_bytes, content)
+            if not doc:
+                pages = render_page(atlas_bytes, content)
             missing = []
         elif engine == "diffbrush":
-            command = os.getenv("WRITING_HAND_DIFFBRUSH_COMMAND")
+            command = os.getenv("WRITING_HAND_DIFFBRUSH_COMMAND") or os.getenv(
+                "WRITING_HAND_SESSION_COMMAND"
+            )
             if not command:
                 raise ValueError("Configure the DiffBrush worker first.")
             pages, discrepancies = neural_pages(
@@ -320,14 +380,35 @@ def create_app(database=None):
                 form.get("text", ""),
                 samples,
                 form.get("format", "pdf"),
-                stop, quality=quality, reference_lines=references,
+                stop,
+                quality=quality,
+                reference_lines=references,
+                doc=doc,
+                style=style,
             )
             missing = []
         elif engine == "samples":
-            pages, missing = make_pages(form.get("text", ""), samples)
+            if not doc:
+                pages, missing = make_pages(content, samples)
         else:
             raise ValueError("Choose an available handwriting method.")
-        fmt = form.get("format", "pdf")
+        if doc and engine != "diffbrush":
+            missing = set()
+            for i, row in enumerate(doc.rows):
+                if not row["text"].strip():
+                    continue
+                if engine == "samples":
+                    line, printed = make_pages(row["text"], samples, strip=True)
+                    missing.update(printed)
+                else:
+                    line = render_page(atlas_bytes, row["text"], strip=True)
+                buf = BytesIO()
+                line[0].save(buf, "PNG")
+                doc.images[i] = buf.getvalue()
+            pages, boxes = layout.compose(doc.rows, doc.images, style)
+            doc.save(boxes)
+        if fmt == "preview":
+            return preview(doc, style, missing)
         if fmt == "png" and len(pages) > 1:
             raise ValueError("This passage spans multiple pages. Choose PDF.")
         output = BytesIO()
@@ -347,6 +428,8 @@ def create_app(database=None):
 
     def download(result):
         content, fmt, discrepancies, missing_count = result
+        if fmt == "preview":
+            return app.response_class(content, mimetype="application/json")
         response = send_file(
             BytesIO(content),
             mimetype="image/png" if fmt == "png" else "application/pdf",
@@ -361,20 +444,45 @@ def create_app(database=None):
     from writing_hand.export_jobs import Exports
 
     exports = Exports(render_content)
+    register_pages(app, db_path, exports)
 
     @app.post("/profiles/<profile>/notebook")
     def notebook(profile):
         from writing_hand.colab import build_notebook
 
-        lines = passage_lines(request.form.get("text", ""))
+        passage_lines(request.form.get("text", ""))
         with connect(db_path) as db:
-            samples = dict(db.execute("SELECT token,image FROM samples WHERE profile=?", (profile,)))
+            samples = dict(
+                db.execute(
+                    "SELECT token,image FROM samples WHERE profile=?", (profile,)
+                )
+            )
             if not samples:
                 abort(404)
-            refs = list(db.execute("SELECT transcript,image FROM reference_lines WHERE profile=?", (profile,)))
-        data = build_notebook(lines, samples, refs, LINES_PER_PAGE)
-        return send_file(BytesIO(data), mimetype="application/x-ipynb+json",
-                         as_attachment=True, download_name="writing-hand.ipynb", max_age=0)
+            refs = list(
+                db.execute(
+                    "SELECT transcript,image FROM reference_lines WHERE profile=?",
+                    (profile,),
+                )
+            )
+            style = layout.settings(measurements(db, profile), request.form)
+        plan = layout.plan(request.form["text"], style)
+        data = build_notebook(
+            [r["text"] for r in plan],
+            samples,
+            refs,
+            LINES_PER_PAGE,
+            style=style,
+            plan=plan,
+            coherent=request.form.get("coherent") == "yes",
+        )
+        return send_file(
+            BytesIO(data),
+            mimetype="application/x-ipynb+json",
+            as_attachment=True,
+            download_name="writing-hand.ipynb",
+            max_age=0,
+        )
 
     @app.post("/profiles/<profile>/render")
     def render(profile):

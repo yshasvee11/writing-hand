@@ -1,5 +1,10 @@
 # Writing Hand
 
+Open [All tools](http://127.0.0.1:8765/tools) after starting the studio. It links to writer enrollment, personal pages, line review, draft recovery, forms, encrypted details, Colab export and evaluation. The evaluation panel reads aggregate results from local reports when available. To enable the private T4 download, prepare the CVL inputs as described below.
+
+The studio exposes workflow descriptions and configured features at `GET /api/capabilities`. Local Brain installations with the Writing Hand adapter can run `brain handwriting capabilities --json`, inspect a form, compare layouts in a ZIP, render pages or make a private notebook. Brain is optional. No account or registry is required for this studio.
+
+
 Writing Hand is a local Windows app for turning approved text into a printable page using your own writing samples. Enroll with a self-authored essay, its handwritten copy and labeled word crops. Review the wording before exporting.
 
 ## Start the studio
@@ -11,6 +16,14 @@ Run the following in PowerShell from the checkout. Python 3.12 was used for veri
 ```
 
 The launcher enables installed model workers. Use `-Lightweight` to start with the sample-based renderer and rule-based language suggestions. Open [Writing Hand on this laptop](http://127.0.0.1:8765). The application binds to loopback and stores writer profiles in the local data directory. Keep the terminal open while using the studio. Stop it with Ctrl+C.
+
+## Fill an existing form
+
+Choose **Fill a form** for local PDF and image analysis, receipt matching, editable handwriting previews and export. For reliable digits and identifiers enroll the calibration sheet. Review each field before downloading. [Read the form-filling guide](docs/FORM_FILLING.md) for personal profiles, privacy and limitations.
+
+## Personal paragraphs and pages
+
+Choose **Compare pages & review lines** to see the same handwriting in the original grid and on a personal page. Start with a full sheet and confirm the detected lines so the studio can learn margins and spacing. The [personal page guide and test results](docs/PERSONAL_PAGES.md) cover adding sheets, correcting a line, restoring a draft and running a private notebook with Drive recovery. The original grid remains the default.
 
 ## Use your own writing
 
@@ -66,3 +79,15 @@ The [acceptance report](docs/ACCEPTANCE.md) gives the measured CPU timings, memo
 Choose a writer, review the passage, then select **Colab GPU** under **File type** and export. The downloaded notebook contains the approved text and the handwriting crops needed for that passage. Open [Google Colab](https://colab.research.google.com/), select **File → Upload notebook**, choose a GPU under **Runtime → Change runtime type**, and run all cells. The first run fetches model weights. GPU availability and download time depend on the session.
 
 The notebook uses DiffBrush with OCR-ranked candidates and a soft 30-minute rendering target. Its final cell downloads a ZIP containing a multipage PDF, a PNG for each page, and a JSON list of lines flagged for review. Rerun the final cell to download again while the runtime is connected.
+
+### Evaluate handwriting on CVL
+
+Run `./.venv/Scripts/python.exe scripts/cvl/build.py` with the extracted CVL 1.1 database under `dataset/cvl-database-1-1/cvl-database-1-1/`. The builder embeds selected test lines and project code in `outputs/cvl/Writing_Hand_CVL_T4_v2.ipynb`. Keep this file private and use it for non-commercial research under the dataset terms. It includes CVL handwriting samples and excludes personal studio profiles.
+
+Upload the notebook to Colab, select a T4 GPU, choose **Run all** and allow Drive access. If the public DiffBrush download is unavailable, copy `weights/diffbrush/DiffBrush-ckpt.pt` into the root of My Drive. Run all again with the same account to resume, or enable **REPORT_ONLY** for a CPU-only summary. Avoid concurrent sessions on the same output folder.
+
+The one-hour target includes setup. The estimate adapts to measured case times, including Drive uploads. Each selected PNG carries its evaluation record. The notebook checks the Drive checksum, refreshes the reports every ten cases and on exit, and rebuilds missing index entries from the images. Review `summary.json`, `per_writer.csv` and `per_line.csv` in the linked Drive folder. Compare first-pass, selected and real-line OCR errors. The recognizer also selects candidates, so visually inspect the output before drawing conclusions about legibility or style.
+
+The studio and Colab passage export preserve explicit line breaks and wrap only to the 61-character model limit. When OCR reads excess letters or digits, the generator can retry on a narrower canvas estimated from the requested and recognized character counts. Fast preview uses its existing retry. Highest quality can add a 15-step attempt within its time budget. The original remains eligible. Character errors rank first, followed by word errors and, in highest quality, style distance.
+
+The v2 evaluation uses a separate Drive folder. Continue an unfinished original evaluation with its original notebook. Compare matching case IDs across runs and inspect `by_length.csv` for results by prompt length. CVL prompts remain unchanged to isolate generation changes. The benchmark does not test paragraph wrapping.

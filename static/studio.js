@@ -80,8 +80,14 @@ byId('enroll').onsubmit = async event => {
     const form = new FormData(event.target);
     form.set('regions',JSON.stringify(samples));
     const {profile} = window.activeAlignment?.() ? await window.saveAlignment(form) : await (await post('/profiles',form)).json();
-    byId('writer').add(new Option(form.get('name'),profile,true,true));
+    if (!form.get('append')) {
+      byId('writer').add(new Option(form.get('name'),profile,true,true));
+      byId('append').add(new Option(form.get('name'),profile));
+    }
+    byId('writer').value = profile;
+    byId('writer').dispatchEvent(new Event('change'));
     event.target.reset();
+    event.target.elements.name.readOnly = false;
     byId('editor').hidden = true;
     samples.length = 0;
     feedback('Profile saved on this computer.');
@@ -156,7 +162,7 @@ byId('format').addEventListener('change', () => {
   const notebook = byId('format').value === 'ipynb';
   byId('engine').disabled = notebook;
   if (byId('quality')) byId('quality').disabled = notebook;
-  if (notebook) feedback('Colab uses highest-quality DiffBrush. The notebook includes your approved text and selected handwriting samples.');
+  if (notebook) feedback('Colab uses highest-quality DiffBrush. The notebook includes your approved text and selected crops. Drive recovery is on by default when you run it.');
 });
 byId('export').onclick = async event => {
   const button = event.currentTarget;
@@ -167,10 +173,13 @@ byId('export').onclick = async event => {
     const fmt = byId('format').value;
     const engine = byId('engine').value;
     const form = new URLSearchParams({text: byId('approved').value, engine, quality: byId('quality')?.value || 'fast', format: fmt});
+    window.layoutForm(form);
     const path = writerPath();
     const response = fmt === 'ipynb' ? await post(path+'/notebook', form) : engine === 'diffbrush' ? await neuralExport(path, form) : await post(path+'/render', form);
+    if (fmt !== "ipynb") byId("resume").hidden = false;
     const file = await response.blob();
     const url = URL.createObjectURL(file);
+    if (fmt !== 'ipynb') window.dispatchEvent(new CustomEvent('writing-hand-export',{detail:file}));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'writing-hand.'+fmt;
@@ -181,7 +190,7 @@ byId('export').onclick = async event => {
       return;
     }
     const review = response.headers.get('X-Review-Lines');
-    feedback(review === null ? 'Export ready. Distinct words rendered in print: '+response.headers.get('X-Printed-Word-Types')+'.' : review ? 'Export ready. OCR discrepancies require visual review on lines '+review+'.' : 'Export ready. No generated lines were flagged for review.');
+    feedback(review === null ? engine==='diffbrush' ? 'Export ready. No OCR check was available. Review each line.' : 'Export ready. Distinct words rendered in print: '+response.headers.get('X-Printed-Word-Types')+'.' : review ? 'Export ready. OCR discrepancies require visual review on lines '+review+'.' : 'Export ready. No generated lines were flagged for review.');
   } catch (err) { feedback(err.message); }
   finally { button.disabled = false; button.removeAttribute('aria-busy'); }
 };
@@ -190,7 +199,10 @@ byId('delete').onclick = async () => {
     const path = writerPath(), select = byId('writer'), option = select.selectedOptions[0];
     if (!confirm('Delete '+option.text+' and its saved writing samples from this computer?')) return;
     await post(path+'/delete');
+    Array.from(byId('append').options).find(o=>o.value===option.value)?.remove();
     option.remove();
+    byId('writer').dispatchEvent(new Event('change'));
+    byId('append').dispatchEvent(new Event('change'));
     feedback('Profile deleted.');
   } catch (err) { feedback(err.message); }
 };

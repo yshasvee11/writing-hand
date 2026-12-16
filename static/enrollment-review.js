@@ -1,8 +1,11 @@
 (() => {
   let draft, page, index = 0, words = [], busy = false, generation = 0;
+  let roles = {};
+  byId("role").onchange = event => { if (current()) roles[current().id] = event.target.value; draw(); };
   const transcript = byId('enroll').elements.essay;
   const current = () => page?.lines[index];
   function clear() {
+    roles = {};
     draft = undefined;
     page = undefined;
     selected = undefined;
@@ -22,7 +25,8 @@
   window.saveAlignment = async form => {
     if (busy || !page.lines.some(line => line.confirmed && !line.ignored)) throw new Error('Confirm at least one line before saving.');
     const body = new FormData();
-    for (const name of ['name','consent','calibration']) if (form.has(name)) body.set(name,form.get(name));
+    for (const name of ['name','consent','calibration','append','retain']) if (form.has(name)) body.set(name,form.get(name));
+    body.set('roles',JSON.stringify(roles));
     body.set('revision',page.revision);
     const result = await (await post('/enrollment/'+draft+'/save',body)).json();
     clear();
@@ -34,6 +38,29 @@
       context.strokeStyle = color;
       context.strokeRect(rect[0],rect[1],rect[2]-rect[0],rect[3]-rect[1]);
     };
+    const body = page.lines.filter(l => !l.ignored && !['heading','list'].includes(roles[l.id]));
+    context.save();
+    outline([1,1,canvas.width-1,canvas.height-1],'#645364');
+    if (body.length) {
+      context.setLineDash([14,10]);
+      outline([0,1,2,3].map(k => (k<2?Math.min:Math.max)(...body.map(l=>l.box[k]))),'#7e518f');
+      context.setLineDash([]);
+    }
+    for (const line of body) {
+      const [x,y,r,b] = line.box;
+      if (line.baseline) {
+        context.beginPath();
+        context.strokeStyle='#b0471d';
+        context.moveTo(x,line.baseline);
+        context.lineTo(r,line.baseline);
+        context.stroke();
+      }
+      if (roles[line.id]==='start') {
+        context.fillStyle='#7e518f';
+        context.fillRect(x-9,y,8,b-y);
+      }
+    }
+    context.restore();
     page.lines.forEach((line,i) => outline(line.box,i === index ? '#174ea6' : line.ignored ? '#999' : '#b98222'));
     for (const word of words) outline(word.box,'#28845e');
   };
@@ -72,6 +99,7 @@
     index = Math.max(0,Math.min(index,page.lines.length-1));
     list.value = String(index);
     const line = current();
+    byId('role').value = roles[line?.id] || 'body';
     byId('line-text').value = line?.text || '';
     byId('line-span').value = line?.span.join(', ') || '';
     byId('review-evidence').textContent = [line?.evidence, line?.recognized_text && 'OCR read “'+line.recognized_text+'”',

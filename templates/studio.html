@@ -1,15 +1,17 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="studio-token" content="{{csrf}}"><link rel="icon" href="data:,"><title>Writing Hand studio</title><link rel="stylesheet" href="/static/studio.css"><script defer src="/static/studio.js"></script><script defer src="/static/enrollment-review.js"></script><script defer src="/static/studio-glass.js"></script></head>
-<body><header><span class="mark" aria-hidden="true">W</span><strong>Writing Hand</strong><nav aria-label="Studio"><a href="#profile">Writer profile</a><a href="#compose">Compose</a></nav><span class="local">On device</span></header>
-<main><div class="opening"><div><h1>Writing studio<span>.</span></h1><p>Shape a passage in your voice and handwriting.</p></div>{% if sample_available %}<figure><img src="/static/handwriting-sample.png" alt="The quick brown fox returns home today." width="1024" height="64"><figcaption>DiffBrush handwriting sample</figcaption></figure>{% endif %}</div><div class="columns">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="studio-token" content="{{csrf}}"><link rel="icon" href="data:,"><title>Writing Hand studio</title><link rel="stylesheet" href="/static/studio.css"><script defer src="/static/studio.js"></script><script defer src="/static/enrollment-review.js"></script><script defer src="/static/studio-glass.js"></script><link rel="stylesheet" href="/static/pages.css"><script defer src="/static/pages.js"></script></head>
+<body><script defer src="/static/brain-import.js"></script><header><span class="mark" aria-hidden="true">W</span><strong>Writing Hand</strong><nav aria-label="Studio"><a href="#profile">Writer profile</a><a href="#compose">Compose</a><a href="/forms">Fill a form</a><a href="/tools">All tools</a></nav><span class="local">On device</span></header>
+<main><div class="opening"><div><h1>Writing studio<span>.</span></h1><p>Shape a passage in your voice and handwriting. <a href="/forms">Fill a form →</a> · <a href="/tools">All tools →</a></p></div>{% if sample_available %}<figure><img src="/static/handwriting-sample.png" alt="The quick brown fox returns home today." width="1024" height="64"><figcaption>DiffBrush handwriting sample</figcaption></figure>{% endif %}</div><div class="columns">
 <section id="profile"><h2>Writer profile</h2>
-<form id="enroll"><label>Writer name<input name="name" maxlength="100" required></label>
+<form id="enroll">
+<label>Save page to<select name="append" id="append"><option value="">New writer</option>{% for p in profiles %}<option value="{{p.id}}">{{p.name}}</option>{% endfor %}</select></label><label>Writer name<input name="name" maxlength="100" required></label>
 <label>Typed essay<textarea name="essay" rows="3" maxlength="50000" placeholder="Paste the transcript of your handwritten page." required></textarea></label>
 <label>Handwritten page<input id="image" name="image" type="file" accept="image/png,image/jpeg" required></label>
 <div id="editor" hidden>
 {% if ocr %}<label class="check"><input type="checkbox" id="use-ocr"> Read line text with OCR</label>{% endif %}
 <button type="button" id="detect">Detect lines and align transcript</button>
 <div id="review" hidden><label>Detected line<select id="review-line"></select></label>
+<label>Line role<select id="role"><option value="body">Body</option><option value="start">Paragraph start</option><option value="heading">Heading</option><option value="list">List item</option></select></label>
 <p id="review-evidence"></p><label>Line transcript<input id="line-text"></label>
 <label>Transcript start and end offsets<input id="line-span" placeholder="0, 25"></label>
 <p>Drag a replacement box on the page to adjust the selected line or word. Use the transcript offsets to distinguish repeated phrases.</p>
@@ -20,9 +22,20 @@
 <p>Drag a box around one handwritten word, then label it exactly as it appears in the essay. Include attached punctuation.</p><canvas id="crop"></canvas>
 <div id="manual-words"><label>Selected word<input id="word" maxlength="100"></label><button type="button" id="add">Add sample</button> <button type="button" id="undo">Undo last</button><p id="samples"></p></div></div>
 <details><summary>Personal letter calibration</summary><p>Download the sheet, write each character in its labeled cell and upload the completed page. Personal letters can compose words missing from your essay.</p><a href="/calibration.png" download>Download calibration sheet</a><label>Completed sheet<input type="file" name="calibration" accept="image/png,image/jpeg"></label></details>
+<p>Confirm detected lines to learn the page layout. Manual word selections only teach individual words. Adding or removing a sheet clears this writer’s saved draft and generated ink.</p>
+<label class="check"><input type="checkbox" name="retain" value="yes"> Keep a local page image for comparison. Otherwise save measurements and confirmed crops only.</label>
 <label class="check"><input type="checkbox" name="consent" value="yes" required> I have permission to use these writing samples.</label>
 <button class="primary">Save profile</button></form></section>
-<section id="compose"><h2>Compose a page</h2><label>Writer<select id="writer"><option value="">Choose a profile</option>{% for p in profiles %}<option value="{{p.id}}">{{p.name}}</option>{% endfor %}</select></label>
+<section id="compose"><h2>Compose a page</h2>
+{% set task = request.args.get('tool') %}
+{% if task == 'review' %}<p>Select a writer and enter approved text, then choose Compare to review both layouts and correct individual lines.</p>
+{% elif task == 'resume' %}<p id="resume-hint">Choose a writer to check for a saved draft.</p>
+{% elif task == 'personal' %}<p>Select a writer to load their page measurements. Use a blank line between paragraphs.</p>{% endif %}<label>Writer<select id="writer"><option value="">Choose a profile</option>{% for p in profiles %}<option value="{{p.id}}">{{p.name}}</option>{% endfor %}</select></label>
+<div id="sheets" hidden><div id="sheet-list"></div>
+<button id="add-sheet">Add page to writer</button>
+<button id="unlock-all" hidden>Unlock all lines</button>
+<button id="resume" hidden>Restore last draft</button>
+<button id="clear-ink">Clear draft and cached ink</button></div>
 <label>Source text<textarea id="source" rows="5" maxlength="4000"></textarea></label>
 <button id="rewrite">{{ "Suggest a personalized rewrite" if rewrite else "Match spelling and contractions" }}</button>
 {% if not rewrite %}<small>Uses the spelling and contraction patterns found in your essay.</small>{% endif %}
@@ -30,6 +43,29 @@
 <label>Handwriting method<select id="engine"><option value="samples">Enrolled word samples</option><option value="essay_letters">Letters from essay word samples</option><option value="glyphs">Personal letters from calibration sheet</option>{% if diffbrush %}<option value="diffbrush" selected>Personalized neural handwriting</option>{% endif %}</select></label>
 {% if diffbrush %}<label id="quality-field">Handwriting quality<select id="quality"><option value="best">Highest quality</option><option value="fast">Fast preview</option></select></label>{% endif %}
 <p id="method">{% if diffbrush %}Uses longer sampling and, when OCR is installed, compares several versions of each line. Allow around 30 minutes. Long passages can take longer.{% else %}Enrolled words use your actual crops. Other words appear in print.{% endif %}</p>
-<label>File type<select id="format"><option value="pdf">PDF document</option><option value="png">Single-page PNG</option><option value="ipynb">Colab GPU notebook</option></select></label><div id="format-glass"></div>
+<form id="page-settings">
+<label>Page layout<select name="layout" id="layout"><option value="grid">Original grid</option><option value="personal">Personal page</option></select></label>
+<details id="tuning"><summary>Personal page settings</summary>
+<p id="evidence">Select a writer to see available measurements.</p>
+<div class="page-controls">
+{% for key,label,low,high in [('left','Left margin',32,300),('right','Right margin',32,300),('top','Top margin',40,550),('pitch','Line spacing',42,130),('height','Ink height',25,80),('indent','First indent',0,180),('paragraph','Extra gap',0,100),('advance','Letter width',9,45)] %}
+<label>{{label}}<input type="number" min="{{low}}" max="{{high}}" name="{{key}}"></label>
+{% endfor %}
+<label>Ink<input name="color" type="color" value="#242332"></label>
+<label>Paper<select name="paper"><option value="plain">Plain</option><option value="ruled">Ruled</option></select></label></div>
+<small>Pixels on a 1240 × 1754 page. Use a blank line to start a paragraph.</small>
+<label class="check"><input type="checkbox" name="flow" value="yes"> Natural flow within each typed line</label>
+<button type="button" id="defaults">Reset measurements</button></details>
+<label class="check"><input type="checkbox" name="coherent" value="yes"> Prefer consistent references across a paragraph (neural quality mode)</label></form>
+<small>Up to 4,000 characters and 96 rows, with 61 characters per model line. Preview and export save the last draft and line cache on this device.</small>
+<button id="compare">Compare pages &amp; review lines</button>
+<label>File type<select id="format"><option value="pdf">PDF document</option><option value="png">Single-page PNG</option><option value="ipynb"{% if request.args.get('tool') == 'colab' %} selected{% endif %}>Colab GPU notebook</option></select></label><div id="format-glass"></div>
 <button class="primary" id="export">Export page</button> <button type="button" id="cancel-export" hidden>Cancel export</button> <button id="delete">Delete profile</button></section>
-</div><output id="status" aria-live="polite"></output></main></body></html>
+</div><output id="status" aria-live="polite"></output><dialog id="proof" aria-labelledby="proof-title">
+<div class="proof-head"><strong id="proof-title">Page comparison</strong><button id="prev">Previous</button><span id="counter"></span><button id="next">Next</button><button id="close-proof">Close</button></div>
+<div id="pair"><figure id="source-figure" hidden><figcaption id="sheet-title">Reference</figcaption><img id="reference" alt="Writer sheet"></figure>
+<figure><figcaption>Original grid</figcaption><img id="grid" alt="Original grid"></figure>
+<figure><figcaption>Personal page</figcaption><img id="personal" alt="Personal page"></figure></div>
+<div id="proof-tools"><label class="check"><input type="checkbox" id="guides" checked> Show reference boxes and baselines</label>
+<button id="personal-export">Use personal layout</button><button id="grid-export">Use original grid</button></div>
+<p id="proof-status" role="status"></p><div id="line-list"></div></dialog></main></body></html>

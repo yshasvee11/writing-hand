@@ -20,13 +20,13 @@ def verified(path, digest):
     return checksum.hexdigest() == digest
 
 
-if any(row.get("image") and not row["genuine"] for row in job["rows"]):
+def setup_models():
     import torch
     if not torch.cuda.is_available():
         raise RuntimeError("Select a GPU under Runtime → Change runtime type, reconnect, then run all cells.")
     print("Using", torch.cuda.get_device_name(0))
-    run(sys.executable, "-m", "venv", "--system-site-packages", runtime_python.parents[1])
-    run(runtime_python, "-m", "pip", "install", "diffusers==0.35.1", "transformers==4.55.4",
+    run(sys.executable, "-m", "venv", "--system-site-packages", "--without-pip", runtime_python.parents[1])
+    run(sys.executable, "-m", "pip", "--python", runtime_python, "install", "diffusers==0.35.1", "transformers==4.55.4",
         "huggingface-hub>=0.34,<1", "einops", "omegaconf", "gdown", "sentencepiece")
     if not upstream.exists():
         run("git", "clone", "https://github.com/dailenson/DiffBrush.git", upstream)

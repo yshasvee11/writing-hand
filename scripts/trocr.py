@@ -1,4 +1,4 @@
-"""Read handwriting lines on CPU with an installed, offline TrOCR checkpoint."""
+"""Read handwriting lines with an installed, offline TrOCR checkpoint."""
 import base64
 import json
 import os
@@ -10,19 +10,19 @@ sys.path.insert(0, str(ROOT))
 os.environ["HF_HUB_OFFLINE"] = "1"
 
 
-def load_recognizer():
+def load_recognizer(device="cpu"):
     import torch
     from transformers import TrOCRProcessor, VisionEncoderDecoderModel
 
     folder = ROOT / "weights" / "trocr"
     torch.set_num_threads(min(4, os.cpu_count() or 1))
     processor = TrOCRProcessor.from_pretrained(folder, local_files_only=True, use_fast=False)
-    model = VisionEncoderDecoderModel.from_pretrained(folder, local_files_only=True).eval()
+    model = VisionEncoderDecoderModel.from_pretrained(folder, local_files_only=True).eval().to(device)
 
     @torch.inference_mode()
     def recognize(image):
         pixels = processor(images=image.convert("RGB"), return_tensors="pt").pixel_values
-        ids = model.generate(pixels, max_new_tokens=96, num_beams=1)
+        ids = model.generate(pixels.to(device), max_new_tokens=96, num_beams=1)
         return processor.batch_decode(ids, skip_special_tokens=True)[0].strip()
 
     return recognize

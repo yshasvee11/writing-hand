@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="studio-token" content="{{csrf}}"><title>Fill a form · Writing Hand</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/static/forms.css"><script defer src="/static/forms.js"></script>
+</head><body>
+<header><a class="brand" href="/"><i>W</i>Writing Hand</a><span class="divider"></span>Form studio<a class="back" href="/tools">All tools</a></header>
+<main>
+<aside>
+<section class="start">
+<h1>Fill a form<span>.</span></h1>
+<p>Place your handwriting on a copy of an existing document. Your files stay on this computer.</p>
+<p id="profile-help" hidden>Choose a form and a writer to save or unlock reusable details with your passphrase.</p>
+<label class="upload" id="upload"> <strong id="filename">Choose a form</strong><small>PDF, PNG, JPEG, TIFF or WebP · Up to 24 MB</small><input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.tiff,.tif"></label>
+</section>
+<div id="workspace" hidden>
+<section>
+<label>Writer<select id="writer"><option value="">Choose a writer</option>{% for p in profiles %}<option value="{{p.id}}">{{p.name}}</option>{% endfor %}</select></label>
+{% if not profiles %}<p><a href="/#profile" target="_blank">Enroll a writer</a> to use your own handwriting, then reopen this page.</p>{% endif %}
+<label>Default ink<select id="engine"><option value="personal">Personal letters &amp; enrolled words</option>{% if neural %}<option value="neural">Neural handwriting · slower</option>{% endif %}<option value="print">Printed text · explicit fallback</option></select></label>
+<small id="method">A calibration sheet works best for names, digits and IDs.</small>
+</section>
+<section>
+<details open id="details"><summary>Your details</summary>
+<label>Tell us what to fill<textarea id="notes" rows="5" maxlength="16000" placeholder="My name is Mira Rao, my roll number is 24CS017 and my branch is CSE.&#10;Semester: 4&#10;Mobile: …"></textarea></label>
+<details class="vault"><summary>Saved details</summary>
+<p>Save only this text for the selected writer. Use a private passphrase of at least 10 characters. Lost passphrases cannot be recovered.</p>
+<input type="password" autocomplete="off" id="password" aria-label="Profile passphrase" placeholder="Passphrase"><div class="row"><button id="load">Load</button><button id="save">Save encrypted</button><button id="forget">Delete</button></div></details>
+<label class="upload small">Add receipts or supporting files<input type="file" id="support" multiple accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.webp"></label>
+<div id="sources"></div>
+<button id="match" class="primary wide">Match details to fields</button>
+</details>
+<div id="receipts"></div><div id="warnings"></div>
+</section>
+<section>
+<div class="row"><h2>Review fields</h2><button id="next-empty">Next empty</button></div>
+<p id="count"></p>
+<label class="check"><input type="checkbox" id="pending"> Show empty and flagged only</label>
+<div id="fields"></div>
+</section>
+</div>
+</aside>
+<div class="desk">
+<div id="message" role="status" aria-live="polite">Ready for a blank or partially completed form.</div>
+<div class="empty" id="empty"><div class="drawing"><span></span><span></span><span></span><b>✓</b></div><h2>Start with your document</h2><p>Drop a form here or choose a file. Detected spaces will appear on the page for you to review.</p></div>
+<div id="preview" hidden>
+<div class="toolbar row">
+<button id="prev" aria-label="Previous page">‹</button><span id="page"></span><button id="next" aria-label="Next page">›</button>
+<button id="draw">＋ Field</button><button id="check">＋ Tick</button>
+<label class="check"><input type="checkbox" checked id="guides"> Guides</label>
+<button id="zoom" aria-label="Change zoom">100%</button>
+</div>
+<div id="viewport"><div id="paper"><img id="original" alt="Original document" draggable="false"><div id="layer"></div></div></div>
+<div id="edit" hidden>
+<div class="row"><strong id="selected"></strong><button id="locate">Edit value</button><button id="retry">Regenerate</button><button id="reset">Reset box</button><button id="remove">Remove</button></div>
+<div class="row controls"><label>Left<input id="x" type="number" step="1"></label><label>Top<input id="y" type="number" step="1"></label><label>Width<input id="w" type="number" step="1"></label><label>Height<input id="h" type="number" step="1"></label></div>
+</div>
+<div class="actions">
+<div class="row"><button class="primary" id="render">Preview handwriting</button><button id="stop" hidden>Stop after this entry</button><label class="check"><input id="approved" type="checkbox"> I reviewed the visible ink and missing fields</label></div>
+<div class="row"><small>Leave signatures and declarations for personal approval.</small><button id="image" disabled>Page PNG</button><button id="pdf" disabled>Export PDF</button></div>
+</div>
+<details id="instructions"><summary>Instructions and source text</summary><div id="hints"></div><pre id="transcript"></pre></details>
+</div></div>
+</main></body></html>

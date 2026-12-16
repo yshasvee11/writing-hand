@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $originalRewrite = $env:WRITING_HAND_REWRITE_COMMAND
 $originalDiffBrush = $env:WRITING_HAND_DIFFBRUSH_COMMAND
+$originalSession = $env:WRITING_HAND_SESSION_COMMAND
 $originalOcr = $env:WRITING_HAND_OCR_COMMAND
 $originalEruku = $env:WRITING_HAND_ERUKU_COMMAND
 $originalPort = $env:WRITING_HAND_PORT
@@ -14,7 +15,7 @@ try {
         & python -m venv .venv
         if ($LASTEXITCODE -ne 0) { throw 'Creating the studio Python environment failed.' }
     }
-    & $appPython -c 'from importlib.util import find_spec; import sys; sys.exit(int(any(find_spec(n) is None for n in sys.argv[1:])))' flask PIL waitress
+    & $appPython -c 'from importlib.util import find_spec; import sys; sys.exit(int(any(find_spec(n) is None for n in sys.argv[1:])))' flask PIL waitress rapidocr_onnxruntime pypdfium2 pypdf reportlab cryptography
     if ($LASTEXITCODE -ne 0) {
         & $appPython -m pip install -r requirements.txt
         if ($LASTEXITCODE -ne 0) { throw 'Installing studio dependencies failed.' }
@@ -25,6 +26,7 @@ try {
     if ($Lightweight) {
         $env:WRITING_HAND_REWRITE_COMMAND = $null
         $env:WRITING_HAND_DIFFBRUSH_COMMAND = $null
+        $env:WRITING_HAND_SESSION_COMMAND = $null
         $env:WRITING_HAND_OCR_COMMAND = $null
         $env:WRITING_HAND_ERUKU_COMMAND = $null
     } else {
@@ -47,10 +49,19 @@ try {
             )
         }
     }
+    $sessionPython = Join-Path $projectRoot 'outputs/cvl/env/Scripts/python.exe'
+    if (-not $Lightweight -and -not $originalSession -and -not $originalDiffBrush -and
+        -not $originalEruku -and -not $originalOcr -and $env:WRITING_HAND_DIFFBRUSH_COMMAND -and
+        $env:WRITING_HAND_OCR_COMMAND -and (Test-Path $sessionPython)) {
+        $env:WRITING_HAND_SESSION_COMMAND = ConvertTo-Json -Compress -InputObject @(
+            $sessionPython, (Join-Path $projectRoot 'scripts/diffbrush/session.py')
+        )
+    }
     & $appPython app.py
     exit $LASTEXITCODE
 } finally {
     $env:WRITING_HAND_REWRITE_COMMAND = $originalRewrite
+    $env:WRITING_HAND_SESSION_COMMAND = $originalSession
     $env:WRITING_HAND_DIFFBRUSH_COMMAND = $originalDiffBrush
     $env:WRITING_HAND_OCR_COMMAND = $originalOcr
     $env:WRITING_HAND_ERUKU_COMMAND = $originalEruku

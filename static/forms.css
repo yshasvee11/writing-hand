@@ -1,0 +1,36 @@
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{font:15px/1.45 "Segoe UI",sans-serif;color:#292934;background:#f5f4f0;--line:#dfddd7;--accent:#335a51;--sub:#696871}
+body,h1,h2,p{margin:0}a{color:var(--accent)}header,main{max-width:1640px;margin:auto}header,.row,.brand{display:flex;align-items:center;gap:10px}
+header{height:68px;padding:0 3vw;font-size:15px;border-bottom:1px solid var(--line)}
+.brand{text-decoration:none;font-size:17px;font-weight:600;color:inherit}.brand i{background:white;border-radius:12px;width:35px;text-align:center;font:italic 24px/35px Georgia;box-shadow:0 1px 4px #5552}
+.divider{height:20px;width:1px;background:#ccc;margin:0 8px}.back{margin-left:auto;font-size:14px}
+main{display:grid;grid-template-columns:minmax(340px,390px) minmax(0,1fr);gap:22px;padding:20px 3vw 60px}
+aside,.desk{min-width:0}aside{background:#fff;border-radius:19px;border:1px solid var(--line);align-self:start;overflow:hidden}
+section{padding:20px 22px;border-bottom:1px solid var(--line)}section:last-child{border:0}h1,h2{font:normal 34px Georgia,serif;letter-spacing:-1px}h1 span{color:#a05839}h2{font-size:24px}
+p,small{color:var(--sub);overflow-wrap:anywhere}p{margin:8px 0 12px;font-size:14px}small{font-size:12px;display:block}label,summary{font-weight:600;font-size:14px;display:block}summary{display:list-item;cursor:pointer;font-size:16px}label{margin:9px 0}
+input,textarea,button,select{font:inherit;font-weight:400;color:inherit}button,input,select,textarea{border:1px solid #cfcec9;border-radius:9px;background:white;padding:9px}
+textarea,input:not([type=checkbox]),select{width:100%;display:block;min-width:0;margin-top:5px}textarea{resize:vertical}button{cursor:pointer;font-weight:600;font-size:13px;padding:8px 12px}
+button:hover:not(:disabled){border-color:var(--accent);box-shadow:0 1px 6px #263d2f1a}button:disabled{opacity:.51;cursor:default}
+.primary,#pdf{background:var(--accent);border-color:var(--accent);color:#fff}.wide{width:100%;margin-top:7px;padding:11px}
+input:focus-visible,textarea:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible,.upload:focus-within{outline:2px solid #61978e;outline-offset:2px}
+.upload{position:relative;cursor:pointer;border-radius:12px;text-align:center;border:1px dashed #70948b;padding:18px 8px;background:#f3f8f6;color:#314c46;overflow:hidden;overflow-wrap:anywhere}.upload input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}.upload small{margin-top:4px}.upload.small{padding:10px;margin-top:14px}.upload:hover{background:#e9f2ee}
+.row{flex-wrap:wrap;gap:7px}.row h2,.row small,.row strong{margin-right:auto}.row small{max-width:60%}.check{display:flex;gap:5px;align-items:center;font-size:13px;margin:5px 0;font-weight:400}.check input{accent-color:var(--accent);width:16px;height:16px;flex-shrink:0}
+.vault{margin:10px 0}.vault summary,#sources summary{font-size:13px}.vault .row{margin-top:9px}
+#receipts details{border:1px solid var(--line);border-radius:12px;margin-top:10px;padding:11px}#receipts summary{font-size:14px}.receipt{display:grid;grid-template-columns:1fr 1fr;gap:5px}.receipt label{min-width:0;margin:3px 0}
+#warnings p,.warning,.flag{font-size:13px;color:#8c480b;background:#fff5e5;border-radius:6px;padding:5px 7px}
+#fields h3{font:600 13px "Segoe UI";margin:15px 0 4px;color:#355c53} .field{padding:7px 10px;border-radius:10px;margin:5px -9px;border:1px solid transparent}
+.field.active{background:#f1f7f5;border-color:#98bcb1}.field label{margin:0}.field small{margin:4px 0}.field select{font-size:12px;padding:5px}
+.desk{position:sticky;top:10px;align-self:start;max-height:calc(100vh - 20px);overflow:auto;background:#e7e7e2;border:1px solid var(--line);border-radius:18px}
+#message{font-size:14px;background:#e2eee8;color:#244a41;padding:12px 17px;overflow-wrap:anywhere}#message.problem{background:#ffeed6;color:#824314}
+.empty{min-height:480px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:26px}.empty p{max-width:340px}
+.drawing{width:103px;height:130px;border:1px solid #d1d0c9;background:#fff;border-radius:8px;box-shadow:0 9px 26px #38362b14;transform:rotate(-7deg);padding:19px 12px;margin-bottom:26px}.drawing span{display:block;height:3px;background:#d8ddd9;margin:10px 0}.drawing span:first-child{width:50%;background:#719386}.drawing b{font-size:29px;color:var(--accent);display:block;text-align:right}
+.toolbar{padding:9px 12px;position:sticky;top:0;background:#f8f8f6;z-index:3}.toolbar .check{margin-left:auto}#page{font-size:13px}#viewport{padding:14px;overflow:auto;max-height:60vh}
+#paper{position:relative;width:100%;margin:auto;background:white;box-shadow:0 2px 9px #29293425}#original{width:100%;display:block;user-select:none}#layer{position:absolute;inset:0}#layer.drawing-mode{cursor:crosshair;touch-action:none}
+.target{position:absolute;touch-action:none;cursor:move;outline:1px solid #bb822d99;background:#f0bf581c;user-select:none}
+.target img{width:100%;height:100%;object-fit:contain;object-position:left center;display:block;pointer-events:none}
+.target.filled{background:#3486690c;outline-color:#41917180}.target.active{outline:2px solid #2459a6;z-index:1}
+.target i{position:absolute;bottom:-5px;right:-5px;width:12px;height:12px;border:2px solid white;background:#2459a6;border-radius:3px;cursor:nwse-resize}
+#layer.clean .target{outline:0;background:none}#layer.clean i{display:none}
+#edit,.actions,#instructions{background:white;padding:10px 14px;border-top:1px solid var(--line)}#edit button{font-size:12px;padding:5px 8px}.controls label{flex:1;margin:3px 0 0;font-size:12px;color:var(--sub)}.controls input{padding:5px}
+.actions .row+.row{margin-top:9px}#instructions summary{font-size:13px}pre{white-space:pre-wrap;font:13px/1.6 "Segoe UI";overflow-wrap:anywhere}
+@media(max-width:880px){header{height:56px;font-size:12px}.brand{font-size:14px}.divider{display:none}.back{font-size:12px}main{grid-template-columns:1fr;padding:12px;gap:12px}aside{max-height:48vh;overflow:auto}.desk{position:static;max-height:none}section{padding:15px}#viewport{max-height:65vh;padding:6px}.row small{max-width:100%}.empty{min-height:260px}.toolbar{gap:4px}.toolbar button{padding:6px}.controls label{min-width:52px}.start h1{font-size:28px}}

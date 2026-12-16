@@ -54,11 +54,11 @@ class VerifiedLines(unittest.TestCase):
                     copy = im.copy()
                     copy.putpixel((0,0), len(calls))
                     copy.save(item["output"])
-            readings = [["targ"],["target"],["wrong"]]
+            readings = [["target target"],["target"],["wrong"],["wrong"]]
             with patch("writing_hand.verification.run_worker", side_effect=generate), patch(
                     "writing_hand.verification._recognize", side_effect=readings):
                 self.assertEqual(render_quality(["worker"],manifest,items,["ocr"]), [])
-            self.assertEqual(calls, [50,15,50])
+            self.assertEqual(calls, [50,15,15,50])
             with Image.open(destination) as winner:
                 self.assertEqual(winner.getpixel((0,0)), 2)
 
@@ -106,3 +106,35 @@ class VerifiedLines(unittest.TestCase):
             pages, _ = neural_pages('["worker"]', "Hello there", {"Hello":line}, "png",
                                     quality=True, reference_lines=[("Hello there", line)])
         self.assertEqual(pages[0].getpixel((90,90)), (85,85,85))
+
+class PassageQuality(unittest.TestCase):
+    def test_original_wrapping_and_blank_rows(self):
+        from app import passage_lines
+        paragraph = " ".join(["word"] * 17)
+        lines = passage_lines(paragraph + "\n\nEnd")
+        self.assertEqual(lines[-2:], ["", "End"])
+        self.assertEqual(" ".join(lines[:-2]), paragraph)
+        self.assertEqual(list(map(len, lines[:-2])), [59, 24])
+
+    def test_long_words_and_existing_document_limits(self):
+        from app import passage_lines
+        self.assertEqual("".join(passage_lines("x" * 100)), "x" * 100)
+        self.assertLessEqual(len(passage_lines("word " * 240)), 22)
+        self.assertLessEqual(len(passage_lines("word " * 800)), 96)
+        with self.assertRaises(ValueError):
+            passage_lines("word\n" * 97)
+
+    def test_feedback_retry_uses_observed_excess_at_any_length(self):
+        from writing_hand.verification import candidate_width, FEEDBACK_SEED
+        for text in ("Room 204", "Please bring two blue notebooks to class at 9:30."):
+            for reading in (text, text + " .", text[:-3], ""):
+                self.assertIsNone(candidate_width(text, FEEDBACK_SEED, reading))
+            self.assertEqual(candidate_width(text, FEEDBACK_SEED, text + " " + text), 512)
+        self.assertEqual(candidate_width("a" * 40, FEEDBACK_SEED, "a" * 42), 960)
+        self.assertIsNone(candidate_width("?!", FEEDBACK_SEED, "noise"))
+
+    def test_word_tiebreak(self):
+        from writing_hand.verification import candidate_rank
+        with patch("writing_hand.verification._style_difference", side_effect=[1, 0]):
+            self.assertLess(candidate_rank("one two", "one too", None, None),
+                            candidate_rank("one two", "onetwo", None, None))

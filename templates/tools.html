@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="studio-token" content="{{csrf}}"><title>Tools · Writing Hand</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/static/studio.css">
+<link rel="stylesheet" href="/static/tools.css"><script defer src="/static/tools.js"></script></head>
+<body><header><span class="mark">W</span><strong>Writing Hand</strong><nav><a href="/">Studio</a><a href="/forms">Forms</a><a href="#evaluation">Evaluation</a></nav></header>
+<main><h1>Writing tools<span>.</span></h1>
+<p>Choose a task to start with the relevant controls open.</p>
+<div class="features">{% for item in tools.workflows %}
+<a class="feature" href="{{item.url}}"><strong>{{item.title}} <span>↗</span></strong>{{item.description}}</a>
+{% endfor %}</div>
+<section class="availability"><h2>On this computer</h2>
+{% for key,label in [('neural','Neural rendering'),('ocr','Handwriting OCR'),('persistent_worker','Combined worker'),('rewrite_model','Personal rewrite model')] %}
+<span class="chip {{'ready' if tools[key] else ''}}">{{label}} · {{'configured' if tools[key] else 'unavailable'}}</span>
+{% endfor %}<p>Use the main studio to review a rewrite or export PDF and PNG. Word samples can use printed fallbacks. For precise identifiers, check calibrated letters and digits against the original.</p></section>
+<section id="evaluation"><h2>Evaluate handwriting</h2>
+{% if tools.cvl_inputs %}<p>This notebook contains CVL reference and test images from the local dataset. Running it in Colab shares those crops with that runtime. Results are checkpointed to Drive.</p>
+<button class="primary" id="cvl">Download CVL T4 notebook</button><p role="status" id="feedback"></p>
+{% else %}<p>Prepare the local CVL dataset with <code>scripts/cvl/build.py</code> to enable the T4 notebook.</p>{% endif %}
+{% if reports.recognition %}<h3>Saved generation results</h3>
+<p>{{reports.recognition.lines}} lines from {{reports.recognition.writers}} writers. These results describe the saved run. The selector helped choose candidates. Retrieval measures first-choice writer matching in this gallery.</p>
+<table><thead><tr><th>Sample</th><th>Character error</th><th>Word error</th><th>Retrieval</th></tr></thead><tbody>
+{% for title,cer,wer,rank in reports.recognition.rows %}<tr><td>{{title}}</td><td>{{cer}}%</td><td>{{wer}}%</td><td>{{rank|string+'%' if rank is not none else '—'}}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+{% if reports.layout %}<h3>Held-out page layout</h3><p>{{reports.layout.pairs}} page pairs with identical real handwriting crops. Average absolute error in pixels, lower is better.</p>
+<table><thead><tr><th>Measurement</th><th>Original grid</th><th>Personal page</th></tr></thead><tbody>
+{% for title,grid,personal in reports.layout.rows %}<tr><td>{{title}}</td><td>{{grid}}</td><td>{{personal}}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+{% if not reports %}<p>No local evaluation reports found yet.</p>{% endif %}
+<details><summary>Advanced comparisons</summary><p>Independent recognition, paired generator comparisons, blinded page ratings and the experimental paragraph sampler run separately. See <code>docs/PERSONAL_PAGES.md</code> in the checkout for setup and commands.</p></details></section>
+</main></body></html>
